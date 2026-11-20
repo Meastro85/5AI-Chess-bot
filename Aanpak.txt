@@ -1,0 +1,54 @@
+Opening:
+100% - 90% Total value piece
+
+Develop mid control & secure (castle) king
+Don't only move pawns
+Avoid moving same piece twice or bringing queen out too soon
+
+Reinforcement learning
+
+Rewards:
+    Center controle (+0.02)
+    Development advanced pieces (+0.05)
+    Castling (+0.10)
+    Early queen move (-0.05)
+    Move piece again (-0.03)
+    King or tower moves before castling (-0.08)
+
+
+Features:
+    Is trade result >= value & control
+    Have we moved this piece before?
+    Compare pawns moved to pieces moved
+
+
+Midgame:
+90% - 20%
+OR
+After 10-12 moves
+OR
+Both players castled
+
+Improve on weak positions
+Pressure targets (Forks value++)
+ALWAYS check for checks, captures and threats first
+Look on wing when center is locked
+
+Endgame:
+20% - 0%
+
+Use king as supporting attack piece
+Push passed pawns
+Exchange pieces when ahead, exchange pawns when behind
+
+Piece values:
+Pawn = 1
+Knight = 3
+Bishop = 3
+Rook = 5
+Queen = 9
+King = infinite
+
+(Don't count pawns)
+One sided value = 31
+100% value = 62
