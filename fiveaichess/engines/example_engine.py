@@ -1,14 +1,9 @@
-from fiveaichess.agents.example_agent import ExampleAgent
+from fiveaichess.agents.chess_agent import ChessAgent
 from fiveaichess.utilities.example_utility import ExampleUtility
 from fiveaichess.engines.uci_engine import UCIEngine
 
 if __name__ == "__main__":
-    # create your utility
     utility = ExampleUtility()
-    # create your agent
-    agent = ExampleAgent(utility, 5.0)
-    # create the engine
+    agent = ChessAgent(utility, 5.0, opening_weights_path="opening_q_weights_v7_stockfish.json")
     engine = UCIEngine(agent)
-    
-    # run the engine (will loop until the game is done or exited)
     engine.run()

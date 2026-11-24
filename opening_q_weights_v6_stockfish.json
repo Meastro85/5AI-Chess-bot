@@ -1,0 +1,30 @@
+{
+  "feature_names": [
+    "captured_material",
+    "hanging_material",
+    "check_or_mate_threat",
+    "king_safety",
+    "piece_moved_before",
+    "developed_minors",
+    "queen_movement",
+    "central_control",
+    "lane_opening",
+    "pawn_structure_damage",
+    "castling_status",
+    "opening_progress"
+  ],
+  "weights": [
+    1.238955138194207,
+    -1.096886874307094,
+    0.443674358153447,
+    0.08618185779193986,
+    -0.02871179305116582,
+    0.1921119103304457,
+    -0.4145758533265593,
+    1.901373670109114,
+    0.5417518845501537,
+    0.6299195901056276,
+    0.3969261446298118,
+    0.2738653856597443
+  ]
+}

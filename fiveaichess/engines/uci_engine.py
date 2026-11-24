@@ -9,7 +9,12 @@ class UCIEngine():
     
     def __init__(self, agent: Agent) -> None:
         self.agent = agent
-        self.options = {}
+        self.option_definitions = getattr(agent, 'option_definitions', self.option_definitions)
+        self.options = {
+            name: definition['default']
+            for name, definition in self.option_definitions.items()
+            if 'default' in definition
+        }
         
     def run(self):
         board = chess.Board()
@@ -32,8 +37,10 @@ class UCIEngine():
                         match definition['type']:
                             case 'button':
                                 self.options[name] = True
+                                self._notify_option(name, True)
                             case _:
                                 self.options[name] = definition['default']
+                                self._notify_option(name, self.options[name])
 
                 case ['setoption', 'name', name, 'value', value]:
                     if name in self.option_definitions:
@@ -48,20 +55,21 @@ class UCIEngine():
                             case 'combo':
                                 pass
                     self.options[name] = value
+                    self._notify_option(name, value)
 
                 case ['isready']:
                     print('readyok')
 
                 case ['ucinewgame']:
+                    if board.is_game_over(claim_draw=True):
+                        self._finish_game(board.result(claim_draw=True))
+                    else:
+                        self._finish_game(None)
                     board = chess.Board()
 
-                case ['position', 'startpos']:
-                    board = chess.Board()
-                
-                case ['position', 'startpos', 'moves', *moves]:
-                    board = chess.Board()
-                    for move in moves:
-                        board.push_uci(move)
+                case ['position', *position_args]:
+                    board = self._parse_position(position_args)
+                    self._finish_if_game_over(board)
 
                 case ['go', *args]:
                     it = iter(args)
@@ -69,8 +77,53 @@ class UCIEngine():
                     constraints = {key: int(next(it)) for key in it if key in known_keys}
                     print(f'bestmove {self.agent.calculate_move(board, constraints)}')
 
+                case ['gameover', result]:
+                    self._finish_game(result)
+
                 case ['quit']:
                     break
+
+    def _notify_option(self, name: str, value: object) -> None:
+        set_option = getattr(self.agent, 'set_option', None)
+        if callable(set_option):
+            set_option(name, value)
+
+    def _finish_game(self, result: str | None) -> None:
+        finish_game = getattr(self.agent, 'finish_game', None)
+        if callable(finish_game):
+            finish_game(result)
+
+    def _finish_if_game_over(self, board: chess.Board) -> None:
+        if board.is_game_over(claim_draw=True):
+            self._finish_game(board.result(claim_draw=True))
+
+    @staticmethod
+    def _parse_position(position_args: list[str]) -> chess.Board:
+        if position_args and position_args[0] == 'startpos':
+            board = chess.Board()
+            remaining_args = position_args[1:]
+        elif position_args and position_args[0] == 'fen':
+            fen_and_moves = position_args[1:]
+            moves_index = (
+                fen_and_moves.index('moves')
+                if 'moves' in fen_and_moves
+                else len(fen_and_moves)
+            )
+            fen_fields = fen_and_moves[:moves_index]
+            if len(fen_fields) != 6:
+                raise ValueError("A UCI FEN position must contain six FEN fields")
+            board = chess.Board(' '.join(fen_fields))
+            remaining_args = fen_and_moves[moves_index:]
+        else:
+            raise ValueError("UCI position must start with 'startpos' or 'fen'")
+
+        if remaining_args:
+            if remaining_args[0] != 'moves':
+                raise ValueError("Expected 'moves' after the UCI starting position")
+            for move in remaining_args[1:]:
+                board.push_uci(move)
+
+        return board
 
     def declare_options(self):
         for o_name, definition in self.option_definitions.items():

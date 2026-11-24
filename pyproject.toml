@@ -10,5 +10,7 @@ dependencies = ["python-chess"]
 requires = ["setuptools>=61", "wheel"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["fiveaichess"]
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["fiveaichess*", "features*", "common*"]
+namespaces = true

@@ -17,9 +17,7 @@ Rewards:
 
 
 Features:
-    Is trade result >= value & control
-    Have we moved this piece before?
-    Compare pawns moved to pieces moved
+    -> Opening phase features.xlsx
 
 
 Midgame:
