@@ -1,0 +1,5 @@
+datum,label,engine,skill,partijen,winst,remise,verlies,score,interval_laag,interval_hoog,afgebroken,gem_plies,bot_tijd,bot_vaste_diepte,bot_max_diepte,sf_tijd,seed,opening_plies
+2026-11-26T23:02:20,ticket 6,Stockfish 19,0,20,0,4,16,0.100,0.025,0.200,3,103.0,0.1,,8,0.05,1,4
+2026-11-26T23:03:01,ticket 6,Stockfish 19,2,20,0,2,18,0.050,0.000,0.125,0,44.5,0.1,,8,0.05,1,4
+2026-11-26T23:03:48,ticket 6,Stockfish 19,4,20,0,0,20,0.000,0.000,0.000,0,51.9,0.1,,8,0.05,1,4
+2026-11-26T23:04:37,ticket 6,Stockfish 19,6,20,0,1,19,0.025,0.000,0.075,0,53.5,0.1,,8,0.05,1,4

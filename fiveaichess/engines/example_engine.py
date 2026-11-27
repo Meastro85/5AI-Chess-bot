@@ -1,9 +1,8 @@
 from fiveaichess.agents.chess_agent import ChessAgent
-from fiveaichess.utilities.example_utility import ExampleUtility
+from fiveaichess.utilities.material_utility import MaterialUtility
 from fiveaichess.engines.uci_engine import UCIEngine
 
 if __name__ == "__main__":
-    utility = ExampleUtility()
-    agent = ChessAgent(utility, 5.0, opening_weights_path="opening_q_weights_v7_stockfish.json")
-    engine = UCIEngine(agent)
-    engine.run()
+    # timed=True: de bot gebruikt de klok van de GUI; depth is de maximale diepte
+    agent = ChessAgent(MaterialUtility(), 5.0, depth=8, timed=True)
+    UCIEngine(agent).run()
