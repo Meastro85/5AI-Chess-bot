@@ -47,6 +47,7 @@ def parse_args(argv=None):
     p.add_argument("--out", default="reports/match.pgn", help="PGN met alle partijen")
     p.add_argument("--csv", default="reports/results.csv", help="logboek met één rij per niveau")
     p.add_argument("--label", default="", help="vrije tekst in het logboek, bv. 'ticket 6'")
+    p.add_argument("--bot-quiescence", action="store_true", help="laat de bot quiescence search gebruiken")
     args = p.parse_args(argv)
 
     if not args.stockfish:
@@ -72,6 +73,7 @@ def main(argv=None) -> int:
         depth=args.bot_fixed_depth if fixed else args.bot_depth,
         seed=args.seed,
         timed=not fixed,
+        use_quiescence=args.bot_quiescence,
     )
     bot_move = bot_move_function(agent, args.bot_time)
 

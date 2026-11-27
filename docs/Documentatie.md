@@ -15,7 +15,7 @@ Testen draaien: `python -m pytest -q tests` (vanuit de map `5AI-Chess-bot-main`)
 | 5 | Willekeurige keuze bij gelijke zetten + `Depth`-optie | klaar |
 | 6 | Iteratieve verdieping met tijdslimiet | klaar |
 | 7 | Wedstrijdscript tegen Stockfish (de meetlat) | klaar |
-| 8 | Quiescence-search | open |
+| 8 | Quiescence-search | klaar |
 | 9 | Dataset genereren (stellingen + Stockfish-label) | open |
 | 10 | Bord naar 768-codering en klein netwerk trainen | open |
 | 11 | `NeuralUtility` in de bot (numpy), vergelijken met materiaal | open |
@@ -339,6 +339,10 @@ Stockfish (`StockfishPlayer`)
 
 ```
 python scripts\play_match.py --stockfish "C:\Users\vande\OneDrive\Documenten\UA ingenieur\3de jaarsvakken\AI\ChessBot\stockfish-windows-x86-64-universal (1)\stockfish\stockfish-windows-x86-64-universal.exe" --games 20 --skills 0,2,4,6 --label "ticket 6"
+```
+
+```
+python scripts\play_match.py --stockfish "C:\ChessEngines\stockfish\stockfish-windows-x86-64-universal.exe" -games 20 --skills 0,2,4,6 --label "ticket 8"
 ```
 
 Opties: `--skills` (0 tot 20), `--games` (even, standaard 20), `--bot-time` (0,1 s), `--bot-depth` (8), `--bot-fixed-depth N` (vaste diepte in plaats van de klok), `--sf-time` (0,05 s), `--opening-plies` (4), `--max-plies` (200), `--seed` (1), `--out`, `--csv`, `--label`. Het pad kan ook in `STOCKFISH_PATH` of `UCI_ENGINE_PATH` staan.

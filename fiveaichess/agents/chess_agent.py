@@ -10,6 +10,7 @@ from fiveaichess.utilities.utility import Utility
 MATE_SCORE = 10_000  # veel groter dan elke materiaalwaarde
 DEFAULT_DEPTH = 2
 MIN_DEPTH, MAX_DEPTH = 1, 8
+MAX_QUIESCENCE_DEPTH = 8 # diepte van de quiescence search
 SAFETY_MARGIN = 0.05  # seconden die we niet opmaken
 MIN_BUDGET = 0.05  # minimale denktijd per zet (seconden)
 
@@ -50,6 +51,7 @@ class ChessAgent(Agent):
         depth: int = DEFAULT_DEPTH,
         seed: int | None = None,
         timed: bool = False,
+        use_quiescence: bool = False,
     ):
         super().__init__(utility, time_limit_move)
         self.depth = self._clamp_depth(depth)
@@ -67,6 +69,7 @@ class ChessAgent(Agent):
                 "max": MAX_DEPTH,
             },
         }
+        self.use_quiescence = use_quiescence
 
     # ------------------------------------------------------------------ root
     def calculate_move(self, board: Board, constraints: dict[str, int] = {}) -> Move:
@@ -151,6 +154,48 @@ class ChessAgent(Agent):
 
         return best_move, best_score
 
+    def _capture_moves(self, board: Board) -> list[Move]:
+        """Alle legale zetten die een stuk slaan, in willekeurige volgorde."""
+        moves = [move for move in board.legal_moves if board.is_capture(move)]
+        moves.sort(key=lambda move: -self._capture_score(board, move))
+        return moves
+
+    def _quiescence(self, board: Board, alpha: float, beta: float, depth: int) -> float:
+        self._tick()
+
+        if(board.is_checkmate()):
+            return -MATE_SCORE
+
+        stand_pat = self.utility.board_value(board)
+        if board.turn == chess.BLACK:
+            stand_pat = -stand_pat
+
+        if stand_pat >= beta:
+            return beta
+        alpha = max(alpha, stand_pat)
+
+        moves = self._capture_moves(board)            
+
+        if depth == 0:
+            return alpha
+
+        for move in moves:
+            board.push(move)
+            score = -self._quiescence(board, -beta, -alpha, depth - 1)
+            board.pop()
+
+            if score >= beta:
+                return beta
+            alpha = max(alpha, score)
+
+        return alpha
+
+    def quiescence_search(self, board: Board, alpha: float, beta: float, depth: int) -> float:
+        if board.turn == chess.WHITE:
+            return self._quiescence(board, alpha, beta, depth)
+        else:
+            return -self._quiescence(board, -beta, -alpha, depth)
+
     # ----------------------------------------------------------------- time
     def _time_budget(self, board: Board, constraints: dict[str, int]) -> float:
         """Denktijd (seconden) voor deze zet. `time_limit_move` is het maximum."""
@@ -171,13 +216,8 @@ class ChessAgent(Agent):
 
         return max(MIN_BUDGET, min(budget, cap))
 
-    # ---------------------------------------------------------------- search
-    def minimax(self, board: Board, depth: int, alpha: float, beta: float) -> float:
-        """Waarde van `board` (vanuit wit) na nog `depth` plies zoeken.
-
-        alpha: beste score die wit hierboven al zeker kan afdwingen.
-        beta:  beste score die zwart hierboven al zeker kan afdwingen.
-        """
+    def _tick(self) -> None:
+        """Tel een knoop en controleer de klok. (gegeven)"""
         self.nodes += 1
         if (
             self._deadline is not None
@@ -185,6 +225,15 @@ class ChessAgent(Agent):
             and time.perf_counter() > self._deadline
         ):
             raise SearchTimeout
+
+    # ---------------------------------------------------------------- search
+    def minimax(self, board: Board, depth: int, alpha: float, beta: float) -> float:
+        """Waarde van `board` (vanuit wit) na nog `depth` plies zoeken.
+
+        alpha: beste score die wit hierboven al zeker kan afdwingen.
+        beta:  beste score die zwart hierboven al zeker kan afdwingen.
+        """
+        self._tick()
 
         if board.is_checkmate():
             # De speler aan zet is mat. Meer resterende diepte = snellere mat =
@@ -195,6 +244,8 @@ class ChessAgent(Agent):
         if board.is_stalemate() or board.is_insufficient_material():
             return 0
         if depth == 0:
+            if self.use_quiescence:
+                return self.quiescence_search(board, alpha, beta, MAX_QUIESCENCE_DEPTH)
             return self.utility.board_value(board)
 
         if board.turn == chess.WHITE:  # maximaliseren
