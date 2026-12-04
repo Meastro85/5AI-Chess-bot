@@ -26,6 +26,7 @@ Testen draaien: `python -m pytest -q tests` (vanuit de map `5AI-Chess-bot-main`)
 | 10 | Heuristics: middenspel (evaluatie: materiaal, koningsveiligheid, mobiliteit, pionstructuur) | klaar (tests en mutatiecontrole; nog niet gemeten tegen Stockfish) |
 | 11 | Heuristics: eindspel (mat-technieken, vrijpionnen, remise-schalen, overgang vanuit het middenspel) | klaar (tests en mutatiecontrole; nog niet gemeten tegen Stockfish; KPK-tabel, toreneindspelen en zoekaanpassingen niet gebouwd) |
 | 12 | Dataset genereren met Stockfish als leraar | pijplijn klaar voor middenspel en eindspel (Lichess-evaluaties); nog niet gedraaid op de echte dataset; opening nog open |
+| 12, uitbreiding | Getrainde gewichten bewaren en standaard gebruiken (`actief.json`, ook in En Croissant) | gebouwd (tests groen: 333; En Croissant en een echte match met `actief.json` nog niet geprobeerd) |
 | 12b | Middenspel-data klaarmaken: filters, pseudo-partijen, split train/val/test | klaar (getest op de huidige 20 000 rijen; nog te draaien op een grotere ruwe dataset) |
 | 13 | Netwerken trainen (opening: zetten rangschikken; middenspel en eindspel: evaluatie) | open |
 | 13 fase 1 | Middenspelgewichten leren (lineair model) en vastzetten; `--mg-gewichten` in `play_match.py` | klaar (getraind op 23 174 rijen; validatieverlies -9 %; nog geen match tegen Stockfish) |
@@ -840,6 +841,48 @@ Dat dit klopt controleren de tests: ze rekenen de evaluatie na uit de kenmerken.
 - Het eindspel-label wordt niet gecorrigeerd voor `schaal`: Stockfish ziet remise-eindspelen wel, onze evaluatie schaalt ze alleen.
 - De opening (per kandidaatzet, met Stockfish) is nog niet gebouwd.
 
+
+### Ticket 12, uitbreiding: getrainde gewichten bewaren en standaard gebruiken (gebouwd)
+
+**Doel.** Gewichten die je traint blijven bewaard en worden daarna automatisch gebruikt wanneer je de bot start: in En Croissant, in `play_match.py` en in de tests, zonder dat je ze elke keer opnieuw moet doorgeven. Nu is het precies dat doorgeven wat je vergeet.
+
+**Wat er nu gebeurt (uit de code gelezen)**
+- `scripts/train_middenspel.py` schrijft de gewichten alleen weg met `--export`. Zonder `--export` verschijnen ze alleen op het scherm en gaan ze verloren. `optimaliseer_middenspel.py` bewaart alleen een CSV met resultaten.
+- Gewichten worden alleen geladen via `--mg-gewichten` in `play_match.py` of via de omgevingsvariabele `FIVEAICHESS_MG_WEIGHTS`. Anders gelden de beginwaarden (v0) uit `config.py`.
+- `fiveaichess.bat` en `engines/example_engine.py` laden niets. Draai je de bot in En Croissant, dan speelt hij dus met v0, ook al staat `data/gewichten/mg_weights_v1.json` klaar (tenzij de omgevingsvariabele bij jou in Windows is gezet; dat heb ik niet kunnen zien).
+- Er is geen enkele plek waar je kan zien welke gewichten een gestarte bot gebruikt (alleen `play_match.py` zet de naam in de uitvoer en in `results.csv`).
+- `play_self.py` en `play_engine.py` heb ik niet nagekeken.
+
+**Wat er gebouwd is (4 december)**
+- `config.py`: `weights_file_to_load()` (volgorde: omgevingsvariabele, dan `data/gewichten/actief.json`, dan v0; het pad wordt vanaf de projectmap gezocht), `set_active_mg_weights(pad)` schrijft `actief.json`, `load_mg_weights("geen")` zet v0 terug en `MG_DEFAULT` houdt de beginwaarden. Een kapotte wijzer geeft een `ValueError` met het pad; een wijzer naar een ontbrekend gewichtenbestand een `FileNotFoundError` (geen stille terugval op v0).
+- `train_middenspel.py`: `--export --actief` zet de nieuwe gewichten als standaard (`--actief` zonder `--export` is een fout); zonder `--export` volgt een melding dat de gewichten verloren gaan (niet bij `--stil`).
+- `play_match.py`: `--mg-gewichten geen` geeft v0; zonder de optie geldt `actief.json`. De naam van de gebruikte gewichten komt in de uitvoer en in het label van `results.csv`, ook als ze uit `actief.json` komen.
+- `uci_engine.py`: `id name` krijgt de bestandsnaam erbij, bijvoorbeeld `ChessAgent (mg_weights_v1)`.
+- `tests/conftest.py` zet `FIVEAICHESS_MG_WEIGHTS=geen`, zodat de tests altijd met v0 rekenen; `tests/test_gewichten_actief.py` (6 tests). Totaal 333 geslaagd, 1 overgeslagen (torch niet geïnstalleerd in mijn testomgeving: `test_nn_middenspel.py` is daar niet gedraaid).
+- Bewust niet gedaan: een apart script `zet_actief.py` (voor een bestaand bestand schrijf je `actief.json` met `{"mg": "mg_weights_v1.json"}` of roep je `set_active_mg_weights` aan) en wijzers voor fase 2.
+- `actief.json` staat er nu nog niet: je moet zelf kiezen welke versie actief wordt. `mg_weights_v1.json` is nog niet tegen Stockfish gemeten.
+
+**Stappen (het plan)**
+1. **Niets meer kwijtraken bij het trainen.** Aan het einde van `train_middenspel.py` zonder `--export` een duidelijke melding tonen ("gewichten niet vastgezet, gebruik --export"). Eenvoudigste variant; de alternatieven (altijd exporteren, of vragen) komen later als je dat prettiger vindt.
+2. **Een wijzer naar de actieve gewichten.** Bestand `data/gewichten/actief.json` met `{"mg": "mg_weights_v1.json"}`. `config.py` laadt bij het importeren in deze volgorde: omgevingsvariabele `FIVEAICHESS_MG_WEIGHTS`, dan `actief.json`, dan de beginwaarden. Het pad wordt gezocht vanaf de projectmap (`Path(__file__)`), niet vanaf de huidige map, zodat `fiveaichess.bat` en de tests hetzelfde vinden.
+3. **Vastzetten via een optie.** `train_middenspel.py --export --actief` schrijft ook `actief.json`; of een klein script `scripts/zet_actief.py v1`. Het bestand wordt nooit automatisch overschreven door een training.
+4. **Beginwaarden kunnen afdwingen.** `--mg-gewichten geen` (en `FIVEAICHESS_MG_WEIGHTS=geen`) betekent: v0, ook als er een `actief.json` is. Zonder dat kan je geen eerlijke vergelijking tegen de oude waarden meer spelen.
+5. **Zichtbaar welke gewichten actief zijn.** De UCI-regel `id name` krijgt de naam van het gewichtenbestand erbij (bijvoorbeeld `ChessAgent (mg_weights_v1)`), en `play_match.py` toont het zoals nu. Daarmee zie je in En Croissant welke versie draait.
+6. **Een foutief bestand mag niet stil falen.** `load_mg_weights` controleert al of de sleutels kloppen. Voeg toe: een wijzer naar een bestand dat niet bestaat geeft een duidelijke fout (geen stille terugval op v0).
+
+Voor fase 2 (MLP en CNN) kan de wijzer later uitgebreid worden met sleutels zoals `correctie`, met een modelbestand; dat hoort niet bij dit ticket.
+
+**Risico.** Veel bestaande tests rekenen met de beginwaarden. Zodra `actief.json` bij het importeren geladen wordt, zouden ze met v1 gaan lopen en kunnen er tests breken of, erger, slagen om de verkeerde reden. Oplossing: `tests/conftest.py` zet `FIVEAICHESS_MG_WEIGHTS=geen` voordat `fiveaichess` geïmporteerd wordt.
+
+**Tests (eerst schrijven)**
+- Zonder omgevingsvariabele en zonder `actief.json`: beginwaarden.
+- Met `actief.json`: de gewichten uit het genoemde bestand.
+- De omgevingsvariabele wint van `actief.json`; `geen` geeft de beginwaarden.
+- Een wijzer naar een niet-bestaand of ongeldig bestand geeft een duidelijke fout.
+- De `id name`-regel bevat de bestandsnaam bij actieve gewichten en niets extra bij v0.
+- Alle bestaande tests blijven groen (door `conftest.py`).
+
+**Klaar als** je na `train_middenspel.py --export --actief` de bot in En Croissant start en `id name` de nieuwe gewichten toont, `play_match.py` zonder `--mg-gewichten` met die gewichten speelt, `--mg-gewichten geen` de beginwaarden geeft, en deze sectie is aangevuld met wat je gecontroleerd hebt.
 
 ---
 

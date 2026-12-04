@@ -149,9 +149,18 @@ MG_KING_KEYS = ("shield", "shield_missing", "king_open_file", "king_attack", "ki
 MG_WEIGHTS = MappingProxyType(MG_WEIGHTS)  # alleen-lezen: de gewichten veranderen nooit tijdens het spelen
 
 
+MG_DEFAULT = (MG_WEIGHTS, MG_TEMPO)  # v0, voor "geen"
+ACTIEF_POINTER = Path(__file__).resolve().parents[2] / "data" / "gewichten" / "actief.json"
+
+
 def load_mg_weights(path) -> None:
-    """Zet MG_WEIGHTS en MG_TEMPO op de vastgezette gewichten uit een JSON van ticket 13 (sleutel "gewichten")."""
+    """Zet MG_WEIGHTS en MG_TEMPO op de vastgezette gewichten uit een JSON van ticket 13 (sleutel "gewichten").
+    "geen" zet de beginwaarden (v0) terug."""
     global MG_WEIGHTS, MG_TEMPO, MG_WEIGHTS_FILE
+    if path == "geen":
+        MG_WEIGHTS, MG_TEMPO = MG_DEFAULT
+        MG_WEIGHTS_FILE = None
+        return
     weights = json.loads(Path(path).read_text(encoding="utf-8"))["gewichten"]
     if set(weights) != set(MG_WEIGHTS) | {"tempo"}:
         raise ValueError(f"{path}: de gewichten moeten precies de kenmerken van MG_WEIGHTS plus 'tempo' zijn")
@@ -160,8 +169,28 @@ def load_mg_weights(path) -> None:
     MG_WEIGHTS_FILE = str(path)
 
 
+def set_active_mg_weights(path) -> None:
+    """Schrijf actief.json naast het gewichtenbestand: de bot laadt dat bestand voortaan standaard."""
+    path = Path(path)
+    (path.parent / "actief.json").write_text(json.dumps({"mg": path.name}), encoding="utf-8")
+
+
+def weights_file_to_load(pointer=ACTIEF_POINTER) -> str | None:
+    """Welk gewichtenbestand geldt: omgevingsvariabele ("geen" = v0), dan actief.json, dan v0 (None)."""
+    env = os.getenv("FIVEAICHESS_MG_WEIGHTS")
+    if env:
+        return None if env == "geen" else env
+    pointer = Path(pointer)
+    if not pointer.is_file():
+        return None
+    try:
+        return str(pointer.parent / json.loads(pointer.read_text(encoding="utf-8"))["mg"])
+    except (KeyError, TypeError, ValueError) as e:
+        raise ValueError(f'{pointer}: verwacht {{"mg": "mg_weights_v<n>.json"}}') from e
+
+
 # zonder bestand gelden de beginwaarden hierboven (v0); de variabele zorgt dat ook workers van play_match het bestand laden
-MG_WEIGHTS_FILE = os.getenv("FIVEAICHESS_MG_WEIGHTS") or None
+MG_WEIGHTS_FILE = weights_file_to_load()
 if MG_WEIGHTS_FILE:
     load_mg_weights(MG_WEIGHTS_FILE)
 

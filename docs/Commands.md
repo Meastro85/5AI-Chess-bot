@@ -347,5 +347,10 @@ De bot met oude (v0) en nieuwe (v1) gewichten tegen Stockfish, alles verder geli
 ```
 python scripts\play_match.py --stockfish "<pad>" --bot-quiescence --bot-opening --bot-endgame --skills 0,2,4,6 --games 40 --seed 1 --label mg_v0 --out reports\mg_v0.pgn
 python scripts\play_match.py --stockfish "<pad>" --bot-quiescence --bot-opening --bot-endgame --mg-gewichten data\gewichten\mg_weights_v1.json --skills 0,2,4,6 --games 40 --seed 1 --label mg_v1 --out reports\mg_v1.pgn
+
+# Gewichten standaard laten gebruiken (ook in En Croissant): bij het trainen, of met `{"mg": "mg_weights_v1.json"}` in data\gewichten\actief.json
+python scripts\train_middenspel.py --finale-test --export --actief
+# Vergelijken met de beginwaarden (v0), ook als actief.json bestaat
+python scripts\play_match.py ... --mg-gewichten geen
 ```
 

@@ -66,12 +66,13 @@ def parse_args(argv=None):
     p.add_argument("--csv", default="reports/results.csv", help="logboek met één rij per niveau")
     p.add_argument("--label", default="", help="vrije tekst in het logboek, bv. 'ticket 6'")
     p.add_argument("--mg-gewichten", default=None, metavar="PAD",
-                   help="vastgezette middenspelgewichten uit ticket 13 (data/gewichten/mg_weights_v<n>.json)")
+                   help="vastgezette middenspelgewichten uit ticket 13 (data/gewichten/mg_weights_v<n>.json); "
+                        "standaard actief.json, 'geen' = beginwaarden (v0)")
     args = p.parse_args(argv)
 
     if not args.stockfish:
         p.error("geef het pad naar Stockfish op met --stockfish of via STOCKFISH_PATH")
-    if args.mg_gewichten and not Path(args.mg_gewichten).is_file():
+    if args.mg_gewichten not in (None, "geen") and not Path(args.mg_gewichten).is_file():
         p.error(f"--mg-gewichten: bestand niet gevonden: {args.mg_gewichten}")
     if args.workers < 1:
         p.error("--workers moet minstens 1 zijn")
@@ -142,8 +143,9 @@ def main(argv=None) -> int:
         bot_mode += ", met middenspel-evaluatie"
     if args.bot_opening:
         bot_mode += f", met openingsheuristic (wit: {','.join(heuristics_config.WHITE_PROFILES)}; zwart tegen e4: {','.join(heuristics_config.BLACK_VS_E4)})"
-    if args.mg_gewichten:
-        bot_mode += f", middenspelgewichten {Path(args.mg_gewichten).name}"
+    mg_file = heuristics_config.MG_WEIGHTS_FILE  # ook als het uit actief.json komt
+    if mg_file:
+        bot_mode += f", middenspelgewichten {Path(mg_file).name}"
     if args.workers > 1:
         bot_mode += f", {args.workers} partijparen tegelijk"
         if not fixed:
@@ -173,7 +175,7 @@ def main(argv=None) -> int:
                 print(pgn, file=f, end="\n\n")
 
         append_results_csv(args.csv, {
-            "datum": now_stamp(), "label": f"{args.label} [mg: {Path(args.mg_gewichten).name}]".strip() if args.mg_gewichten else args.label, "engine": name, "skill": skill,
+            "datum": now_stamp(), "label": f"{args.label} [mg: {Path(mg_file).name}]".strip() if mg_file else args.label, "engine": name, "skill": skill,
             "partijen": summary.games, "winst": summary.wins, "remise": summary.draws,
             "verlies": summary.losses, "score": f"{summary.score:.3f}",
             "interval_laag": f"{summary.low:.3f}", "interval_hoog": f"{summary.high:.3f}",

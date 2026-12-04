@@ -6,6 +6,7 @@ Zelfde opbouw als run_linear_regression.py uit het deep learning-lab. Voorbeeld 
 
 Met --export komen de gewichten vast in data/gewichten/mg_weights_v<n>.json; de bot gebruikt ze met
     python scripts\\play_match.py ... --mg-gewichten data\\gewichten\\mg_weights_v1.json
+Met --export --actief gebruikt de bot ze voortaan standaard (data/gewichten/actief.json), ook in En Croissant.
 Nodig: pip install torch (en matplotlib voor --plot)
 """
 import argparse
@@ -17,6 +18,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from fiveaichess.heuristics.config import set_active_mg_weights  # noqa: E402
 from fiveaichess.nn.data import FEATURES, MiddlegameDataset, initial_weights  # noqa: E402
 from fiveaichess.nn.learners import EvalRegressionLearner  # noqa: E402
 from fiveaichess.nn.models import LinearEvalModel, save_weights_json  # noqa: E402
@@ -37,9 +39,13 @@ def parse_args(argv=None):
     p.add_argument("--K", type=float, default=400.0, help="schaal van cp naar winstkans: sigmoid(cp / K)")
     p.add_argument("--finale-test", action="store_true", help="ook de testset meten (alleen voor de finale versie)")
     p.add_argument("--export", action="store_true", help="gewichten vastzetten in data/gewichten/mg_weights_v<n>.json")
+    p.add_argument("--actief", action="store_true", help="met --export: zet deze gewichten als standaard (data/gewichten/actief.json)")
     p.add_argument("--plot", action="store_true", help="verliescurves tonen (matplotlib)")
     p.add_argument("--stil", action="store_true", help="geen uitvoer per epoch (voor optimaliseer_middenspel.py)")
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.actief and not args.export:
+        p.error("--actief werkt alleen samen met --export")
+    return args
 
 
 def show(name, r):
@@ -121,7 +127,13 @@ def main(argv=None) -> dict:
                 "train_stellingen": len(train_dataset), "epochs_gedraaid": len(train_losses),
                 "hyperparameters": {k: getattr(args, k) for k in ("seed", "batch_size", "lr", "anker", "vast", "K", "patience")},
                 "a0": a0, "resultaat": result}
-        print(f"\nGewichten vastgezet in {save_weights_json(w_new, 'data/gewichten', meta)}")
+        saved = save_weights_json(w_new, 'data/gewichten', meta)
+        print(f"\nGewichten vastgezet in {saved}")
+        if args.actief:
+            set_active_mg_weights(saved)
+            print("actief.json bijgewerkt: de bot gebruikt deze gewichten voortaan standaard")
+    elif not args.stil:
+        print("\nGewichten NIET vastgezet (ze gaan verloren): gebruik --export, en --actief om ze standaard te laten gebruiken.")
     return {"a0": a0, "resultaat": result, "gewichten": dict(zip(FEATURES, w_new.tolist())),
             "epochs": len(train_losses)}
 

@@ -1,6 +1,9 @@
+from pathlib import Path
+
 import chess
 
 from fiveaichess.agents.agent import Agent
+from fiveaichess.heuristics import config as heuristics_config
 
 
 class UCIEngine():
@@ -26,7 +29,8 @@ class UCIEngine():
             match input_val:
 
                 case ['uci']:
-                    print(f'id name {self.agent.name}')
+                    mg_file = heuristics_config.MG_WEIGHTS_FILE
+                    print(f'id name {self.agent.name}' + (f' ({Path(mg_file).stem})' if mg_file else ''))
                     print(f'id author {self.agent.author}')
                     self.declare_options()
                     print('uciok')
