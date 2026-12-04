@@ -1,3 +1,10 @@
+NN
+Inputs : 8x8*7*2
+Outputs: 2
+
+
+
+
 Opening:
 100% - 90% Total value piece
 

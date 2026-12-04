@@ -6,6 +6,9 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["python-chess"]
 
+[project.optional-dependencies]
+train = ["numpy", "torch", "matplotlib"]  # ticket 12b en 13: data klaarmaken en netwerken trainen
+
 [build-system]
 requires = ["setuptools>=61", "wheel"]
 build-backend = "setuptools.build_meta"

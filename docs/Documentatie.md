@@ -14,13 +14,30 @@ Testen draaien: `python -m pytest -q tests` (vanuit de map `5AI-Chess-bot-main`)
 | 4 | Zetordening (schaakslagen eerst) | klaar |
 | 5 | Willekeurige keuze bij gelijke zetten + `Depth`-optie | klaar |
 | 6 | Iteratieve verdieping met tijdslimiet | klaar |
+| 6, uitbreiding | Tijdsbeheer per fase (dieper zoeken in middenspel en eindspel) | stap 2 en 3 gebouwd (tests groen: 290 + 37); stap 1 (meting met klok) en 4 (kalibratie) nog te doen |
 | 7 | Wedstrijdscript tegen Stockfish (de meetlat) | klaar |
-| 8 | Quiescence-search | klaar |
-| 9 | Dataset genereren (stellingen + Stockfish-label) | open |
-| 10 | Bord naar 768-codering en klein netwerk trainen | open |
-| 11 | `NeuralUtility` in de bot (numpy), vergelijken met materiaal | open |
-| 12 | Policy-netwerk voor zetordening | open |
-| 13 | RL-bijsturing | open |
+| 7b | Meerdere partijen tegelijk (`--workers`) | klaar (getest met de nep-engine; nog niet met het echte Stockfish) |
+| 8 | Quiescence-search | klaar (meting: geen meetbaar verschil) |
+| 9 | Heuristics: basis en openingsheuristic (Engelse opening, algemene regels) | klaar (eerste meting: geen verschil in score; schone meting met `--opening-plies 0` nog te doen) |
+| 9b | Italiaanse opening als tweede openingsprofiel | klaar (tests en mutatiecontrole; nog niet gemeten tegen Stockfish) |
+| 9c | Caro-Kann als zwart openingsprofiel | klaar (tests en mutatiecontrole; nog niet gemeten tegen Stockfish) |
+| 9d | Frans als zwart openingsprofiel | klaar (tests en mutatiecontrole; nog niet gemeten tegen Stockfish) |
+| 9e | Siciliaans als zwart openingsprofiel | klaar (tests en mutatiecontrole; nog niet gemeten tegen Stockfish) |
+| 10 | Heuristics: middenspel (evaluatie: materiaal, koningsveiligheid, mobiliteit, pionstructuur) | klaar (tests en mutatiecontrole; nog niet gemeten tegen Stockfish) |
+| 11 | Heuristics: eindspel (mat-technieken, vrijpionnen, remise-schalen, overgang vanuit het middenspel) | klaar (tests en mutatiecontrole; nog niet gemeten tegen Stockfish; KPK-tabel, toreneindspelen en zoekaanpassingen niet gebouwd) |
+| 12 | Dataset genereren met Stockfish als leraar | pijplijn klaar voor middenspel en eindspel (Lichess-evaluaties); nog niet gedraaid op de echte dataset; opening nog open |
+| 12b | Middenspel-data klaarmaken: filters, pseudo-partijen, split train/val/test | klaar (getest op de huidige 20 000 rijen; nog te draaien op een grotere ruwe dataset) |
+| 13 | Netwerken trainen (opening: zetten rangschikken; middenspel en eindspel: evaluatie) | open |
+| 13 fase 1 | Middenspelgewichten leren (lineair model) en vastzetten; `--mg-gewichten` in `play_match.py` | klaar (getraind op 23 174 rijen; validatieverlies -9 %; nog geen match tegen Stockfish) |
+| 14 | Netwerken in de bot en meten tegen Stockfish | open |
+
+**Richting sinds 30 november 2026.** Het eerdere plan (tickets 9 tot 13: dataset, 768-codering, `NeuralUtility`, policy-netwerk, RL) is vervangen. Reden: de bot krijgt eerst heuristics met algemene regels per fase, en het neurale netwerk verbetert die heuristics. Stockfish is de leraar bij supervised learning: het beoordeelt stellingen en kiest nooit een zet voor de bot.
+
+- Opening: de heuristic stelt kandidaatzetten voor volgens algemene regels van de Engelse opening. Een netwerk rangschikt die zetten en leert variaties. Het leersignaal is de Stockfish-beoordeling van de stelling na de zet, als verschil met de beste kandidaat.
+- Middenspel: de heuristic levert features en tactische kandidaten (schaak, slagen, vorken, hangende stukken). Een netwerk leert een evaluatie en een zetordening. De zoekboom vindt de tactiek zelf.
+- Eindspel: de zoekboom met exacte features voor boekenmatten (twee torens, ladder), en een netwerk voor algemene eindspellen. Meetbaar met het aantal zetten tot mat vanuit vaste stellingen.
+
+De openingsheuristic bestaat sinds ticket 9. Ticket 10 en 11 maken die voor middenspel en eindspel, ticket 12 tot 14 laten het netwerk ze verbeteren.
 
 ---
 
@@ -229,7 +246,7 @@ Deel B, diepte
 **Waarom nu.** Tot ticket 5 was de diepte vast: te diep is traag, te ondiep is zwak, en `time_limit_move` en `wtime`/`movetime` werden genegeerd. Met een tijdsbudget zoekt de bot in eenvoudige stellingen dieper en in drukke stellingen minder diep, zonder dat de partij vastloopt.
 
 **Wat er veranderd is**
-- `fiveaichess/agents/chess_agent.py`: herschreven in drie delen: `calculate_move` kiest de modus, `_iterative_deepening` + `_search_root` doen de zoeklus, `_time_budget` rekent de denktijd uit. Nieuwe uitzondering `SearchTimeout`, nieuwe parameter `timed`, nieuwe velden `last_depth` en `_deadline`. `MAX_DEPTH` is 8 (was 5).
+- `fiveaichess/agents/chess_agent.py`: herschreven in drie delen: `calculate_move` kiest de modus, `_iterative_deepening` + `_search_root` doen de zoeklus, `_time_budget` rekent de denktijd uit. Nieuwe uitzondering `SearchTimeout`, nieuwe parameter `timed`, nieuwe velden `last_depth` en `_deadline`. `MAX_DEPTH` was 8 (was 5); sinds het inrichten van En Croissant is het 30, zodat de klok de diepte bepaalt.
 - `fiveaichess/engines/example_engine.py`: `ChessAgent(MaterialUtility(), 5.0, depth=8, timed=True)`.
 - `README.md`: sectie Minimax-agent bijgewerkt.
 - `tests/test_chess_agent.py`: negen nieuwe tests (30 in totaal) en twee tests aangepast aan `MAX_DEPTH`.
@@ -283,12 +300,48 @@ UCI-controle: `go wtime 60000 btime 60000`, `go movetime 300` en `go depth 3` ge
 - `go depth 1` in `timed`-modus is een vaste diepte (20 aanroepen).
 
 **Bekende beperkingen (bewust nog niet opgelost)**
-- Nog geen quiescence-search: aan de horizon kan een ruil verkeerd ingeschat worden.
+- Nog geen quiescence-search: aan de horizon kan een ruil verkeerd ingeschat worden (aangepakt in ticket 8, standaard uit).
 - De evaluatie telt alleen materiaal. Er zijn geen positionele termen, dus de opening en het eindspel blijven zwak.
 - Er is geen transpositietabel, dus dezelfde stelling wordt meermaals doorgerekend.
 - De tijdscontrole kijkt elke 64 aanroepen naar de klok. Bij zeer korte `movetime` kan de bot daardoor een paar milliseconden overschrijden.
 - De bot geeft geen `info`-regels (diepte, score) door aan de GUI.
 
+
+### Ticket 6, uitbreiding: tijdsbeheer per fase (stap 2 en 3 gebouwd, nog niet gemeten)
+
+**Doel.** De bot gebruikt meer denktijd waar het nodig is (middenspel, daarna eindspel) en zoekt daar dus dieper dan de huidige ~3 plies, zonder de klok te overschrijden. De zoeklus van `_iterative_deepening` blijft hetzelfde; het gaat om `_time_budget` en de stopregel.
+
+**Wat er nu gebeurt (uit de code gelezen, nog niet gemeten)**
+- `example_engine.py` maakt de agent aan als `ChessAgent(EndgameUtility(), 60, depth=30, timed=True, use_opening=True, use_quiescence=True)`. De "3" is geen ingestelde grens: `depth=30` is alleen een bovengrens. De bereikte diepte volgt uit budget en snelheid. (De tekst hierboven over `MaterialUtility()`, 5,0 s en `depth=8` is de toestand van toen.)
+- `_time_budget` geeft in elke fase hetzelfde: `resterend / movestogo + 0.8 * increment`, met `movestogo = 30`, gecapt op `time_limit_move` en 90 % van de resterende tijd. Er zit geen fase in.
+- In de opening speelt `_opening_move` (heuristiek, geen zoeken). Met een echte klok (`wtime`/`btime`) blijft die tijd op de klok staan en zit ze later in `resterend`. Met `movetime` (zoals `match.py` nu doet) gaat ze verloren.
+- De stopregel `budget * 0.5` stopt vaak na diepte 3 of 4 terwijl er tijd over is.
+- De snelheid (knopen per seconde in Python) bepaalt ook hoe ver een budget komt; dat valt buiten deze uitbreiding.
+
+**Stappen**
+1. **Meten (baseline), nog niets veranderen.** Bewaar per zet `last_budget`, `last_elapsed`, `last_depth`, `nodes` en `phase_value` (uit `heuristics/endgame.py`); laat `match.py` dit naar `reports/tijd_baseline.csv` schrijven. Speel met een echte klok (bv. 60 s + 1 s increment), niet met `movetime`: anders kan tijd niet naar het middenspel schuiven. Rapporteer gemiddelde `last_depth`, knopen per seconde en het aandeel van het budget dat echt gebruikt wordt, per fasebucket (middenspel `phase >= EG_BLEND_FROM`, blendzone, eindspel `phase <= EG_BLEND_TO`).
+2. **Budget per fase.** Alleen in de klok-tak van `_time_budget` (`movetime` blijft gelijk). Nieuwe constanten in `heuristics/config.py`: `TIME_FACTOR_MG` en `TIME_FACTOR_EG` (beginwaarden 1,5 en 1,2, gokken die je in stap 4 kalibreert). De factor wordt net als in `evaluate_game` lineair gemengd tussen `EG_BLEND_FROM` en `EG_BLEND_TO`, zodat het budget niet springt. Daarna dezelfde caps als nu. Controleer in de CSV dat het budget in zet 12 hoger is dan in zet 2 bij dezelfde klokstart (de openingstijd zit in `resterend`).
+3. **Slimmere stopregel.** Vervang `budget * 0.5` door een schatting: houd `t(d)` en `t(d-1)` bij, schat `b = t(d) / t(d-1)` (tussen 2 en 8) en start diepte `d+1` alleen als `t(d) * b` kleiner is dan de rest van het budget. Diepte 1 blijft zonder deadline; `SearchTimeout` en `_tick` blijven ongewijzigd (ze vangen een foute schatting op).
+4. **Kalibratie.** Stap 2 en 3 afzonderlijk meten tegen de baseline (één ding tegelijk). Probeer `TIME_FACTOR_MG` = 1,0 / 1,5 / 2,0. Let op `last_depth`, partijen waarin de klok onder ~5 s komt, en de uitslag. Wedstrijd: >= 50 partijen tegen Stockfish Skill 0-3 en tegen de vorige versie, zelfde klok, W/D/L met interval, verloren op tijd = 0.
+
+**Wat er gebouwd is (4 december)**
+- `heuristics/config.py`: `TIME_FACTOR_MG = 1.5`, `TIME_FACTOR_EG = 1.2` (gokken, te kalibreren).
+- `chess_agent.py`: `_time_factor(board)` (lineaire blend op `phase_value`, zelfde grenzen als `evaluate_game`), gebruikt in de klok-tak van `_time_budget`; `_next_depth_fits(t, t_prev, rest)` vervangt de regel `budget * 0.5` in `_iterative_deepening`.
+- Nog niet gedaan: stap 1 (CSV met `last_budget`, `last_depth`, knopen per seconde en een match met echte klok) en stap 4 (kalibratie, wedstrijden). Zonder die meting is niet bewezen dat het middenspel dieper zoekt.
+- Gevolg voor oude tests: `test_budget_from_clock_white_and_black` verwacht nu het budget maal `TIME_FACTOR_MG` (startstelling = fase 1,0).
+
+**Tests (eerst schrijven)** in `tests/test_tijdsbeheer.py`
+- `_time_budget` met `movetime` geeft hetzelfde als vroeger.
+- Met `wtime` is het budget in een middenspelstelling groter dan in een eindspelstelling, en verschilt het van de oude waarde met precies de factor.
+- Continuïteit: een kleine stap in fase geeft een kleine stap in budget (ook bij `EG_BLEND_FROM` en `EG_BLEND_TO`).
+- Caps: nooit meer dan `0.9 * resterend` of `time_limit_move`, nooit minder dan `MIN_BUDGET`.
+- Stopregel met vaste `t(d)`-waarden (nep-klok): `d+1` start niet als de schatting groter is dan de rest, wel als ze kleiner is.
+- Diepte 1 komt altijd klaar, ook bij `MIN_BUDGET`.
+- `timed=False` en `go depth N` blijven ongewijzigd en deterministisch; alle bestaande tests blijven groen.
+
+**Klaar als** de baseline-CSV en de nieuwe CSV bestaan (`reports/`), de gemiddelde `last_depth` in het middenspel hoger is dan in de baseline zonder verloren-op-tijd-partijen, de wedstrijd tegen de vorige versie niet slechter is (interval vermeld), en deze sectie is aangevuld met de cijfers.
+
+**Buiten deze uitbreiding (later, apart):** snelheid van de zoeker (transpositietabel, killer moves en history, nullmove-pruning, aspiration windows), die bij gelijk budget meer diepte geeft; tijd verlengen als de beste zet tussen twee dieptes verandert, met een harde grens van 2x het budget.
 
 ---
 
@@ -341,10 +394,6 @@ Stockfish (`StockfishPlayer`)
 python scripts\play_match.py --stockfish "C:\Users\vande\OneDrive\Documenten\UA ingenieur\3de jaarsvakken\AI\ChessBot\stockfish-windows-x86-64-universal (1)\stockfish\stockfish-windows-x86-64-universal.exe" --games 20 --skills 0,2,4,6 --label "ticket 6"
 ```
 
-```
-python scripts\play_match.py --stockfish "C:\ChessEngines\stockfish\stockfish-windows-x86-64-universal.exe" -games 20 --skills 0,2,4,6 --label "ticket 8"
-```
-
 Opties: `--skills` (0 tot 20), `--games` (even, standaard 20), `--bot-time` (0,1 s), `--bot-depth` (8), `--bot-fixed-depth N` (vaste diepte in plaats van de klok), `--sf-time` (0,05 s), `--opening-plies` (4), `--max-plies` (200), `--seed` (1), `--out`, `--csv`, `--label`. Het pad kan ook in `STOCKFISH_PATH` of `UCI_ENGINE_PATH` staan.
 
 **Hoe je de uitslag leest**
@@ -363,11 +412,497 @@ Opties: `--skills` (0 tot 20), `--games` (even, standaard 20), `--bot-time` (0,1
 - PGN is terug te lezen, het CSV-logboek krijgt de kop één keer.
 - `StockfishPlayer` en het hele script werken met een nep-UCI-engine (`tests/fake_uci_engine.py`) die `Skill Level` en een naam kent. Slechte argumenten (oneven aantal partijen, niveau 25) geven een foutmelding.
 
-**Wat niet getest is.** Een run met de echte `stockfish-windows-x86-64-universal.exe`: die kon ik in mijn omgeving niet starten. De Stockfish-aansturing is wel getest met de nep-engine. Het pad staat hierboven (bevestigd in je map). Plak een eventuele foutmelding bij de eerste echte run.
+**Nulmeting (ticket 6, eerste echte run).** Stockfish 19, 20 partijen per niveau, bot 0,1 s per zet (max. diepte 8), Stockfish 0,05 s per zet, 4 willekeurige openingszetten, seed 1:
+
+- Skill Level 0: 0 winst, 4 remise, 16 verlies. Score 0,100 (interval 0,025 tot 0,200). 3 partijen afgebroken, gemiddeld 103 plies.
+- Skill Level 2: score 0,050 (0,000 tot 0,125).
+- Skill Level 4: score 0,000.
+- Skill Level 6: score 0,025 (0,000 tot 0,075).
+
+Conclusie: de bot verliest al tegen Skill Level 0. Dat ligt vooral aan de evaluatie, die alleen materiaal telt. De niveaus 2, 4 en 6 zeggen daarom nog niets; voor vergelijkingen tussen versies is `--skills 0 --games 50` bruikbaarder. De rijen staan in `reports/results.csv` met label `ticket 6`.
+
+**Wat niet in mijn omgeving getest is.** Een run met de echte `stockfish-windows-x86-64-universal.exe` kon ik zelf niet starten (Windows-programma). De Stockfish-aansturing is getest met de nep-engine; de echte run is daarna door jou gedaan (zie de nulmeting hierboven).
 
 **Bekende beperkingen (bewust nog niet opgelost)**
 - Geen Elo-schatting en geen statistische toets tussen twee versies; je vergelijkt de intervallen.
-- Geen parallelle partijen. Schatting (niet gemeten): 20 partijen op 0,1 s per zet duren ongeveer 2 minuten per niveau.
+- Geen parallelle partijen (opgelost in ticket 7b). Schatting (niet gemeten): 20 partijen op 0,1 s per zet duren ongeveer 2 minuten per niveau.
 - Willekeurige openingen van 4 plies zijn geen gewogen openingsset; gepaarde kleuren compenseren dat grotendeels.
 - Stockfish draait met standaardinstellingen (1 thread, 16 MB hash). `UCI_LimitStrength` en `UCI_Elo` worden niet gebruikt.
 - `reports/` staat niet in `.gitignore`.
+
+
+---
+
+## Ticket 7b: Meerdere partijen tegelijk (`--workers`)
+
+**Doel.** De metingen duurden lang, omdat de partijen na elkaar werden gespeeld. Met `--workers N` speelt het script N partijparen tegelijk.
+
+**Wat er veranderd is**
+- `scripts/play_match.py` heeft de optie `--workers` (standaard 1, minstens 1). Een paar is partij 2k en 2k+1: dezelfde willekeurige opening met omgewisselde kleuren. Elk paar draait in een eigen proces met een eigen bot en een eigen Stockfish, via een `multiprocessing.Pool` (bij 1 worker zonder pool).
+- `run_match` in `fiveaichess/match.py` heeft een optie `ids`, zodat een proces alleen zijn eigen partijnummers speelt. De opening hangt nog steeds van `seed` en het paarnummer af.
+- Elk paar krijgt een eigen zaad voor de bot (`seed + paarnummer`). De uitslag hangt dus niet af van het aantal workers, maar dezelfde `--seed` geeft iets andere partijen dan vóór dit ticket.
+- Partijen worden op de console getoond zodra een paar klaar is. In het PGN-bestand en het CSV-logboek staan ze daarna weer op volgorde.
+- Test: `test_cli_workers_gives_same_games_as_sequential` (4 partijen met 1 en met 2 workers: zelfde aantal partijen, zelfde witspeler en zwartspeler per partij, en `--workers 0` wordt geweigerd). Totaal nu 252 tests.
+
+**Gebruik**
+```
+python scripts\play_match.py --stockfish "<pad naar stockfish.exe>" --games 50 --skills 0 --opening-plies 0 --bot-opening --bot-midgame --workers 4 --label "openingen + middenspel" --out reports\m_open_mid.pgn
+```
+
+**Let op: de klok.** De bot zoekt met een tijdslimiet per zet. Staan er meer processen aan dan er vrije CPU-kernen zijn, dan krijgt de bot minder rekenkracht en speelt hij zwakker. Kies N rond je aantal kernen min 1 of 2, of meet met `--bot-fixed-depth`, waar dit niet speelt. Het script waarschuwt hiervoor bij `--workers` groter dan 1 zonder vaste diepte.
+
+**Niet gecontroleerd**
+- Niet gedraaid met het echte Stockfish.
+- De test ziet niet of het zaad per paar goed doorgegeven wordt, omdat de nep-engine daar niet op reageert.
+- De volgorde in het PGN is gecontroleerd via de spelers per partij, niet via de zetten zelf.
+
+---
+
+## Ticket 8: Quiescence-search
+
+**Doel.** Aan de horizon van de zoekboom niet meteen de materiaalwaarde nemen, maar eerst de slagen laten uitspelen tot de stelling rustig is. Zo ziet de bot dat een geslagen stuk direct teruggepakt wordt (het horizoneffect uit ticket 1 en 6).
+
+**Waarom nu.** Elke latere verbetering (netwerk, policy, RL) wordt gemeten op een bot die geen ruilen verkeerd inschat. Zonder dit meet je vooral hoe vaak de horizon een ruil verprutst.
+
+**Wat er veranderd is**
+- `fiveaichess/agents/chess_agent.py` (door jou geschreven, door mij nagekeken): `MAX_QUIESCENCE_DEPTH = 8`, de parameter `use_quiescence` (standaard `False`), `_capture_moves`, `_quiescence` en `quiescence_search`. In `minimax` roept `depth == 0` de quiescence aan als de optie aanstaat.
+- `tests/test_quiescence.py`: 32 tests (nieuw geschreven, zie hieronder). In totaal 82 tests.
+
+**Hoe het werkt**
+1. `_capture_moves` geeft alle legale slagzetten (en-passant inbegrepen, want `is_capture` telt die mee), beste slag eerst volgens MVV-LVA (`_capture_score` uit ticket 4).
+2. `_quiescence(board, alpha, beta, depth)` is een negamax: score en venster zijn vanuit de speler aan zet.
+   - Schaakmat voor de speler aan zet: `-MATE_SCORE`.
+   - Stand pat: de statische waarde, voor zwart met omgekeerd teken. De speler aan zet mag besluiten niet te slaan. Is die waarde al `>= beta`, dan stopt de zoektocht (`return beta`). Anders wordt `alpha` minstens de stand pat.
+   - Op diepte 0 of zonder slagzetten: `return alpha`.
+   - Anders: elke slag uitspelen met `-_quiescence(-beta, -alpha, depth - 1)`; een score `>= beta` snijdt af, een betere score verhoogt `alpha`.
+   - Dit is fail-hard: het resultaat ligt altijd tussen `alpha` en `beta`.
+3. `quiescence_search` is de ingang voor `minimax`. `minimax` rekent vanuit wit, dus hier wordt het perspectief omgezet: voor zwart aan zet worden venster en resultaat gespiegeld (`-_quiescence(-beta, -alpha)`).
+4. `_tick()` staat in `_quiescence`, zodat de tijdslimiet ook in de rustzoek werkt.
+
+**Wat er onderweg fout liep (en nu opgelost is).** Dit staat hier omdat dezelfde fouten later makkelijk terugkomen:
+- Perspectief: een negamax-functie in een minimax die vanuit wit rekent. Zonder omzetting van venster en resultaat krijgt zwart een verkeerd venster en een verkeerd teken, en snijdt de zoektocht verkeerd af.
+- De matscore moest in negamax altijd negatief zijn voor de speler aan zet (`-MATE_SCORE`), ongeacht de kleur.
+- `sort(..., reverse=True)` met een al negatieve sleutel draaide de ordening om: het paard keek eerst naar de pion in plaats van naar de dame.
+- `_tick()` ontbrak, waardoor de bot de tijdslimiet kon overschrijden.
+- De recursie riep `quiescence_search` aan in plaats van `_quiescence`. Het perspectief werd dan bij elke stap opnieuw omgezet (tweemaal een teken omdraaien heft zichzelf op), waardoor de slagzetten nooit iets opleverden.
+
+**Tests (32, `tests/test_quiescence.py`)**
+- `_capture_moves`: leeg in de beginstelling, alleen slagen, beste slachtoffer eerst, en-passant erbij, bord ongewijzigd.
+- Waarde: rustige stelling is gelijk aan de statische waarde; een vrije pion (+1); een hangende dame voor wit (+5) en voor zwart (-5); spiegelstellingen geven tegengestelde waarden; een beschermde pion wordt niet geslagen (wit en zwart); een slagreeks wordt gevolgd; diepte 0 is de stand pat.
+- Mat: een slag die mat zet geeft `MATE_SCORE`; de speler aan zet die mat staat geeft de slechtste waarde, voor wit en zwart.
+- Venster: `beta`-afsnijding, `alpha` als ondergrens, en het venster blijft vanuit wit gezien als zwart aan zet is.
+- Referentie: een trage, onafhankelijke quiescence (gewone minimax over de slagzetten, zonder alpha-beta) geeft dezelfde waarde op 25 willekeurige stellingen, en met willekeurige vensters is het resultaat de ware waarde begrensd tot `[alpha, beta]`.
+- Klok: knopen worden geteld en een verstreken deadline gooit `SearchTimeout`.
+- Koppeling met minimax: de optie staat standaard uit; zonder quiescence slaat de dame op diepte 1 een beschermde pion (verliest de dame); met quiescence niet, voor wit en voor zwart; een gratis dame wordt nog steeds genomen; de bot speelt legale zetten en laat het bord ongewijzigd.
+- Controle van de tests zelf: vijf bekende fouten (recursie via de buitenste functie, matscore met kleur, omgekeerde ordening, `_tick` weg, stand pat niet omdraaien voor zwart) zijn één voor één in een kopie ingebouwd. Elke fout laat minstens één test falen (1 tot 8 tests).
+
+**Bevinding bij het nakijken.** `tests/test_quiescence.py` bevatte op 30 november een kopie van `chess_agent.py` in plaats van tests (pytest vond daardoor 0 tests, zonder foutmelding). Het bestand is vervangen door de echte tests. Draai na elke wijziging `python -m pytest -q tests` en controleer dat het aantal tests klopt (nu 82).
+
+**Gebruik.** `use_quiescence` staat standaard uit. In code: `ChessAgent(MaterialUtility(), 5.0, depth=8, timed=True, use_quiescence=True)`. In `scripts/play_match.py` zet je het aan met `--bot-quiescence` (nieuw; de uitvoer meldt dan "met quiescence"). `fiveaichess/engines/example_engine.py` zet de optie nog niet aan, dus de bot in En Croissant speelt nog zonder quiescence.
+
+**Meting tegen Stockfish.** Stockfish 19, Skill Level 0, 50 partijen per run, bot 0,1 s per zet (max. diepte 8), Stockfish 0,05 s per zet, 4 willekeurige openingszetten, seed 1. Beide runs zijn identiek behalve de quiescence. Rijen in `reports/results.csv`, labels `ticket 8 zonder q` en `ticket 8 met q`.
+
+- Zonder quiescence: 5 winst, 5 remise, 40 verlies. Score 0,150 (interval 0,060 tot 0,240). 1 partij afgebroken, gemiddeld 75,3 plies.
+- Met quiescence: 6 winst, 1 remise, 43 verlies. Score 0,130 (interval 0,040 tot 0,220). 1 partij afgebroken, gemiddeld 72,1 plies.
+- Ter vergelijking, ticket 6 (20 partijen, zonder quiescence): score 0,100 (0,025 tot 0,200).
+
+**Conclusie.** Er is geen meetbaar verschil. De scores (0,150 en 0,130) liggen ver binnen elkaars interval, dus het verschil van 2 procentpunten is ruis. Quiescence maakt de bot hier dus niet aantoonbaar sterker, maar ook niet zwakker. Het ticket is wel af: de code is correct (tests) en de meting is gedaan.
+
+**Mogelijke redenen (nog niet onderzocht, dus geen vaststaande verklaring)**
+- De evaluatie telt alleen materiaal. Zolang een stelling slechts wordt beoordeeld op stukken tellen, wint de bot nauwelijks door ruilen beter in te schatten.
+- Bij 0,1 s per zet kost de rustzoek extra knopen en haalt de bot daardoor minder diepte. De winst van rustige stellingen en het verlies aan diepte kunnen elkaar opheffen.
+- De meting is gedaan bij Skill Level 0 (het zwakste niveau) en met één seed. Meer partijen of een tweede seed geven meer zekerheid.
+- De remises verschillen (5 tegen 1), maar met deze aantallen is ook dat niet betrouwbaar.
+
+**Hoe verder.** De volgende stap in het plan (dataset, netwerk-evaluatie) pakt het eerste punt aan: een betere evaluatie. Quiescence blijft zinvol zodra de evaluatie meer is dan materiaal tellen, omdat een netwerk dat rustige stellingen beter beoordeelt, die rustige stellingen ook nodig heeft. Daarom blijft `use_quiescence` in de code (standaard uit). Na ticket 11 kan de meting met dezelfde instellingen herhaald worden.
+
+**Bekende beperkingen (bewust nog niet opgelost)**
+- Staat de speler aan zet schaak, dan wordt toch "stand pat" toegestaan; de schaakontsnappingen worden niet bekeken.
+- Alleen slagen worden verlengd, geen promoties en geen schaakzetten.
+- Pat en onvoldoende materiaal worden in de rustzoek niet herkend (wel in `minimax` op het blad zelf).
+- Geen delta-pruning of SEE; elke slag wordt bekeken, ook een kansloze.
+- De rustzoek kost extra knopen, dus bij gelijke denktijd haalt de bot minder diepte.
+- De docstring van `_capture_moves` zegt nog "in willekeurige volgorde", maar de lijst staat op MVV-LVA.
+
+---
+
+## Ticket 9: Heuristics, basis en Engelse openingsheuristic
+
+**Doel.** De bot speelt de opening met algemene regels van de Engelse opening in plaats van vaste zetten, en weet wanneer de opening voorbij is. Het is de basis voor de heuristics in tickets 10 en 11: per stelling een score per zet uit regelgetallen, met gewichten in één configuratiebestand zodat het netwerk ze later kan bijsturen.
+
+**Bronnen.** `claude/specs/01_engelse_opening_profiel.md` (profiel, doelen, reactie op de tegenstander), `claude/specs/02_fase_einde_tests_kalibratie.md` (einde van de opening) en `claude/fase_overgangen_plan.md`. Regels uit die specs: alles uit het bord afleiden, geen openingsboek, alle gewichten in een configbestand, veiligheid altijd eerst.
+
+**Wat er veranderd is**
+- `fiveaichess/heuristics/config.py` (nieuw): alle gewichten en drempels als beginwaarden.
+- `fiveaichess/heuristics/opening.py` (nieuw): features, profiel, tegenstandertoestand, einde van de opening en `rank_moves`.
+- `fiveaichess/agents/chess_agent.py`: nieuwe parameter `use_opening` (standaard `False`), `_safe_moves` en `_opening_move`. In `calculate_move` komt de openingscontrole vóór het kopiëren van het bord, omdat de zettenlijst nodig is om de opening te vergrendelen.
+- `scripts/play_match.py`: schakelaar `--bot-opening`.
+- `scripts/analyse_opening.py` (nieuw): meet de openingskwaliteit uit PGN-bestanden (materiaal, ontwikkeling, rokade, 1.c4).
+- `tests/test_opening.py` (nieuw): 27 tests. In totaal 109 tests (met ticket 9b: zie daar).
+
+**Hoe het werkt**
+
+Score van een zet (`move_score`): de som van drie delen, bepaald op de stelling ná de zet, vanuit de speler die de zet doet.
+1. Algemene features, elk met een gewicht uit `config.GENERAL`: eigen pionnen in het centrum, aantal middenvelden dat we aanvallen, ontwikkelingsvoorsprong (eigen ontwikkelde lichte stukken min die van de tegenstander), vroege dame, gerokeerd en rokaderecht kwijt zonder rokade.
+2. Profielscore (`profile_score`): de som van de behaalde doelen min de straffen van het actieve profiel.
+3. Een kleine drukbonus afhankelijk van de toestand van de tegenstander.
+
+Profiel (`active_profile`), allemaal uit het bord:
+- Wit: actief als er een pion op c4 staat en geen witte pion op d4 of e4. Een afwijking (bijvoorbeeld d4) schakelt het profiel af, en omdat de profielscore dan wegvalt, scoort zo'n zet duidelijk lager.
+- Zwart tegen 1.c4: het omgekeerde profiel (...e5, ...Pc6, ...Pf6, ...d5 of ...g6 met ...Lg7).
+- Zwart met een ...c5-opstelling: hetzelfde Engelse profiel via een gespiegeld bord (`board.mirror()`), zodat de regels maar één keer geschreven zijn.
+- Doelen voor wit: c4 3,0; Pc3 2,0; g3 en Lg2 samen 2,0; Pf3 1,5; rokade vóór ply 14 0,5; pion op d3 of e3 1,0; Lg2 met open diagonaal 1,0. Straffen: eigen pion op e4 of f3 voor Lg2, en h- of f-pion verplaatst na de fianchetto, elk -1,0.
+- Alle doelen tellen in elke volgorde (transpositie): de score hangt alleen van de stelling af.
+
+Reactie op de tegenstander (`opponent_state`): `opp_center`, `opp_d5`, `opp_reversed`, `opp_symmetric`, `opp_flank`, afgeleid uit zijn pionnen. Alleen `opp_center` verhoogt de weging van centrumpionnen, centrumcontrole en ontwikkeling met 1,5; `opp_d5` en `opp_reversed` geven een bonus per eigen licht stuk dat d5 (en e5) aanvalt, maximaal 2 stukken.
+
+Zet kiezen (`ChessAgent._opening_move`)
+1. Veiligheid eerst (`_safe_moves`): voor elke zet een zoektocht van 2 plies met quiescence via de bestaande `minimax`. Zetten die meer dan 0,5 pion slechter zijn dan de beste (dus een weggegeven stuk of pion) vallen af. Er is geen aparte SEE-code nodig.
+2. Van de overgebleven zetten rangschikt `rank_moves` alle legale zetten op score.
+3. Zetten binnen 0,25 van de beste score gelden als gelijk; daaruit kiest de bot willekeurig met zijn eigen seed. Zo ontstaan variaties zonder vaste lijnen.
+
+Einde van de opening (`opening_end`, geeft de letter van de trigger)
+- A: ply 24 of meer.
+- B: totale stukwaarde (start 78) kleiner dan of gelijk aan 90%. Eén ruil van lichte stukken (72) is nog opening, een tweede (66) niet.
+- C: geen dames meer. In de praktijk valt dit samen met B, want zonder beide dames is het materiaal al 60.
+- D: een stuk (geen pion) staat onder aanval door een minder waardevol stuk of is onbeschermd.
+- E: beide kanten gerokeerd of zonder recht, minstens 4 ontwikkelde lichte stukken, en beide kanten met verbonden torens.
+- Alleen als het profiel gespeeld is: F (minder dan 6 pionnen op de c-, d- en e-lijn samen, dus een centrumruil), G (eigen c-pion geruild) en H (doelen 1 tot en met 5 behaald en daarna 2 zetten gespeeld).
+- Vergrendeld: `opening_end` loopt alle eerdere stellingen uit `board.move_stack` na. Zodra een trigger ooit afging, blijft de opening beëindigd, ook als de spanning later verdwijnt.
+
+Daarna gebruikt de agent de gewone zoektocht.
+
+**Zo ziet het eruit.** Drie openingen met de bot als wit en zwart (diepte 3, `use_opening=True`, seeds 1 tot 3) begonnen allemaal met 1.c4 e5 2.Pc3 Pc6 3.Pf3 Pf6. Daarna volgden g3, d3 of e3 (soms met Lg2), en bij twee van de drie partijen de rokade vóór zet 8. Dat lijkt op de Engelse opening, met variatie in de zetten na 3...Pf6. Na het einde van de opening (hier bij zet 7 tot 12, door trigger D) speelt de zoeker; die zetten zeggen niets over de heuristic.
+
+**Tests (27, `tests/test_opening.py`)**
+- Wit speelt 1.c4 als eerste zet, met duidelijk voorsprong op de rest. Zwart antwoordt op c4 met ...e5.
+- Profiel actief na c4, uit na d4 of na c4 met d4; spiegeling voor zwart geeft dezelfde score.
+- Transpositie: twee zettenvolgorden naar dezelfde stelling geven dezelfde score.
+- Fianchetto: g3 en Lg2 samen leveren de gezamenlijke 2,0 op. Pion op f3 blokkeert Lg2 en verzwakt de vleugel (exacte score 5,0). Pion op e4 schakelt het profiel af.
+- Tegenstandertoestand (zes gevallen) en de weging x1,5 bij `opp_center`.
+- Einde van de opening: rustige stelling blijft opening; één lichte-stukruil nog, twee niet (B); ply 24 (A) en 23 niet; geen dames; pionruil op d5 (F); spanning (D) met vergrendeling na een terugtrekking; opstelling klaar met 2 zetten extra (H).
+- Agent: speelt c4, laat het bord ongewijzigd, speelt nooit de loper die een stuk weggeeft (`...Lc5??` na 1.d4 e5 2.g3, terwijl de heuristic die zet net zo hoog scoort), geeft na de opening de zet aan de zoeker (gratis dame), staat standaard uit en speelt 16 legale zetten achter elkaar.
+- Controle van de tests zelf: vier fouten zijn in een kopie ingebouwd (veiligheidsmarge op 1000, geen blokkeerstraf, geen vergrendeling, geen weging x1,5 bij `opp_center`). Elke fout laat minstens één test falen. De eerste versie van de veiligheids- en blokkeerstest ving de eerste twee fouten niet; ze zijn daarom herschreven.
+
+**Eerste meting tegen Stockfish.** Stockfish 19, Skill Level 0, 50 partijen, bot 0,1 s per zet, 4 willekeurige openingszetten, seed 1, zonder quiescence. Label `ticket 9 met opening` in `reports/results.csv`.
+
+- Met opening: 5 winst, 6 remise, 39 verlies. Score 0,160 (interval 0,080 tot 0,260), 3 afgebroken, gemiddeld 86,8 plies.
+- Zonder opening (zelfde instellingen, ticket 8 zonder q): score 0,150 (0,060 tot 0,240), gemiddeld 75,3 plies.
+- Conclusie: geen meetbaar verschil in score.
+
+**Waarom deze meting de heuristic nauwelijks test.** `play_match.py` speelt eerst 4 willekeurige zetten voor beide kanten (bijvoorbeeld 1.b4 d6 2.f3 Pa6). Daarna pas begint de bot, in een stelling zonder pion op c4. Geteld in `reports/match_opening.pgn`: van de 2063 zetten van de bot kwamen er 159 (7,7%) van de heuristic, ongeveer 3 per partij. Alle andere zetten spelen de zoekboom en de veiligheidscontrole. De score meet dus vooral de zoeker.
+
+**Openingskwaliteit (`scripts/analyse_opening.py`).** Dit script kijkt per partij naar de stelling 10 zetten (20 plies) nadat de willekeurige opening eindigde, vanuit de bot. Dezelfde 3 runs (50 partijen, 4 willekeurige zetten):
+
+- Zonder opening (zonder q): gemiddeld 0,92 ontwikkelde lichte stukken, 0 keer gerokeerd, 7 partijen met 2 of meer materiaal verloren.
+- Met quiescence: 1,06 ontwikkelde stukken, 0 keer gerokeerd, 5 partijen met materiaalverlies van 2 of meer.
+- Met opening: 1,48 ontwikkelde stukken, 7 keer gerokeerd, 14 partijen met materiaalverlies van 2 of meer.
+
+De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aantal partijen met materiaalverlies is wel hoger (14 tegen 7). Dat komt niet door de heuristic: in 13 van de 14 partijen deed de zoekboom de zet die materiaal kostte, en maar 1 keer de heuristic. Met 50 partijen kan 14 tegen 7 ook toeval zijn, en de heuristic verandert de stellingen waarin de zoeker daarna speelt. Dit is dus geen bewijs voor of tegen, maar een reden om de volgende meting schoner op te zetten.
+
+**Schone meting (nog te doen).** Draai twee runs met `--opening-plies 0`, één zonder en één met `--bot-opening` (commando's in `docs/Commands.md`). De bot speelt dan zelf vanaf de beginstelling, en `analyse_opening.py` telt hoe vaak de bot als wit met 1.c4 begint.
+
+**Gebruik**
+- In code: `ChessAgent(MaterialUtility(), 5.0, depth=8, timed=True, use_opening=True)`.
+- Wedstrijd: `python scripts\play_match.py --stockfish "<pad>" --games 50 --skills 0 --bot-opening --label "ticket 9"` (de uitvoer meldt "met openingsheuristic").
+- `example_engine.py` heeft de optie nog niet aan.
+
+**Bewuste afwijkingen en beperkingen (niet verborgen)**
+- g3 en Lg2 krijgen elk 1,0 in plaats van samen 2,0, anders is er geen gradient naar de fianchetto. De som blijft 2,0.
+- Een pion op e4 schakelt het profiel af (spec 1, punt 2). De strafbepaling voor een geblokkeerde loper werkt daardoor in de praktijk alleen voor een pion op f3.
+- Van de 10 features uit het oude project zijn er 6 gebouwd. Koningsrisico, pionnenschild, torenverbinding (als feature), randpionnen en herhaald stuk ontbreken. Herhaald stuk vraagt een zettenlijst, die de zoeker niet meekrijgt.
+- Trigger D benadert "SEE > 0": een stuk onder aanval door een minder waardevol stuk of onbeschermd. Er is geen mat-in-2-controle.
+- `opp_symmetric` en `opp_flank` worden herkend maar veranderen niets. `opp_gambit` bestaat niet: de veiligheidscontrole beslist.
+- Het profiel schakelt niet apart af als de opstelling klaar is. Zolang de structuur blijft staan is de profielscore voor alle zetten gelijk, dus het stuurt niets meer.
+- Zonder zettenlijst (positie uit een FEN) kan de opening alleen op de huidige stelling beoordeeld worden en is de vergrendeling niet mogelijk. In En Croissant en in `play_match.py` is er wel een zettenlijst.
+- Alle gewichten zijn handgekozen beginwaarden. Er is nog niet gemeten of de bot hierdoor beter speelt, en het kalibratiescript (`calibrate_phase.py`) en de wedstrijdtest van spec 2 (minstens 50 partijen) zijn niet gebouwd.
+- De FEN-regressie uit je eigen partij (8.Pxd5, 9.Dxd5, 10.Pg5) heb ik niet kunnen gebruiken omdat de FEN-reeks niet in deze map staat. De test met een stuk dat weggegeven zou worden vervangt hem.
+
+
+## Ticket 9b: Italiaanse opening als tweede profiel
+
+**Doel.** De openingsheuristic kent naast de Engelse opening ook de Italiaanse (1.e4 e5 2.Pf3 Pc6 3.Lc4), zodat de bot als wit meer dan één opening speelt en de ontwerpkeuzes van ticket 9 (profiel, toestand van de tegenstander, einde van de opening) voor een tweede, heel andere opening getest zijn.
+
+**Bron.** `claude/specs/03_italiaans_opening_profiel.md`.
+
+**Wat er veranderd is**
+- `config.py`: `ITALIAN_GOALS`, `ITALIAN_BLACK_GOALS`, `ITALIAN_PENALTIES`, `E4_DEFENDED_BONUS`, de toestand `opp_d5_break` en `WHITE_PROFILES = ("english", "italian")`.
+- `opening.py`: `_italian_flags` (wit) en `_italian_black_flags` (zwart), `_kind`/`active_profile(board, color, profiles)`, `_italian_state`, uitbreiding van `_profile_done` en `_trigger` (familie in plaats van een ja/nee), `rank_moves(board, profiles)`.
+- `chess_agent.py`: bij zet 1 als wit kiest de bot willekeurig een profiel uit `WHITE_PROFILES` (met zijn eigen seed). Vanaf zet 2 beslist alleen het bord.
+- `scripts/analyse_opening.py`: telt nu zowel 1.c4 als 1.e4 als eerste zet.
+- `tests/test_opening.py`: 27 naar 43 tests. In totaal 125 tests.
+
+**Hoe het werkt**
+- Wit-profiel: actief met een pion op e4 zonder c4, zodra zwart ...e5 speelde (of direct na 1.e4). Doelen: e4 3,0; Pf3 2,0; loper op c4, b3 of a2 2,0; c3 1,0; d3 1,0; rokade vóór ply 14 0,5; Pbd2 of Te1 1,0. Straffen: Pg5 of d4 zonder c3 of een vroege h3/a4, telkens vóór 3 ontwikkelde lichte stukken.
+- Zwart-profiel (bij 1.e4 e5): ...e5 3,0; ...Pf6 2,0; ...Pc6 1,0; loper op c5, b6 of a7 2,0; ...d6 1,0; rokade 0,5.
+- Toestanden van zwart voor wit: `opp_d5_break`, `opp_bishop_attack` (...a6 of ...b5), `opp_early_queen`, `opp_two_knights` (e4 moet gedekt blijven, bonus 1,0) en `opp_symmetric`.
+- Einde van de opening: dezelfde triggers als bij Engels. G betekent hier een open e-lijn, F een pionruil in het centrum, H de zeven doelen plus 4 plies.
+- Een bord met pionnen op c4 én e4 heeft geen profiel (afwijking).
+
+**Tests (16 nieuw).** Zwart antwoordt op 1.e4 met ...e5; profiel actief/uit (Siciliaans, d4, c4 plus e4); transpositie; terugtocht van de loper naar b3; Pg5 vroeg wel en later niet gestraft, plus de exacte straf (3,5); d4 zonder c3 en h3; vier toestanden en de vroege dame; e4 blijft gedekt na ...Pf6 (15 seeds); einde bij pionruil (F); H twee zetten na de opstelling; de agent kiest bij zet 1 zowel c4 als e4 en speelt na 1.e4 e5 een zet uit de Italiaanse lijst.
+- Controle van de tests zelf: zes fouten in een kopie ingebouwd (alleen Engels repertoire, geen Pg5-straf, geen e4-bonus plus veiligheidsmarge 1000, geen ...e5-doel, loper-b3 telt niet, H-trigger weg). Twee overleefden eerst: de Pg5-straf (geen test voor de score) en de H-trigger (zwart haalde zijn eigen doelen en maskeerde het). Beide tests zijn aangescherpt; nu faalt bij elke fout minstens één test.
+
+**Beperkingen**
+- Zwart tegen de Italiaanse opening kent geen toestanden (`shortcut` in de code).
+- `opening_end` gebruikt de zijde aan zet als standaardkleur; wie H voor een bepaalde kant wil testen, geeft die kleur mee.
+- De bot kiest zijn eerste zet nu willekeurig tussen c4 en e4. Wie alleen Engels wil meten zet `WHITE_PROFILES = ("english",)` in `config.py`.
+- Nog niet gemeten tegen Stockfish. De tests tonen dat de regels kloppen, niet dat de bot er sterker van wordt.
+
+
+## Ticket 9c: Caro-Kann als zwart openingsprofiel
+
+**Doel.** Een zwarte opening tegen 1.e4 (...c6 en ...d5, de lichtveldige loper naar buiten vóór ...e6), ook bruikbaar tegen 1.d4 als Slavisch. Het is het eerste profiel dat alleen voor zwart bestaat.
+
+**Bron.** `claude/specs/04_caro_kann_opening_profiel.md`.
+
+**Wat er veranderd is**
+- `config.py`: `CARO_GOALS`, `CARO_PENALTIES`, `CARO_CASTLE_BEFORE_PLY` (16), `BLACK_VS_E4 = ("italian", "caro")` en twee toestandsfactoren (`opp_advance`, `opp_classical`).
+- `opening.py`: `_caro` (profiel actief), `_caro_flags`, `_caro_state` (acht toestanden van wit), uitbreiding van `_kind`, `profile_score`, `opponent_state`, `_profile_done` en `_trigger` (familie `caro`).
+- `chess_agent.py`: bij 1.e4 kiest de bot als zwart willekeurig tussen ...e5 en ...c6 (`BLACK_VS_E4`; met ticket 9d ook ...e6). Daarna beslist het bord.
+- `tests/test_opening.py`: 43 naar 75 tests. In totaal 157 tests (met ticket 9d: zie daar).
+
+**Hoe het werkt**
+- Actief voor zwart: geen pion op e5 of c5, een d-pion op d7 of d5 (of al geruild, voor Klassiek), en ...c6 gespeeld of nog mogelijk met c7 en d7 op hun plek. Daarbij een witte pion op e4 of e5 (of een wit paard op e4), de Ruil-structuur (...cxd5), of de Slavische structuur (c6 en d5, nog geen ...e6). ...c6 gaat vóór ...d5 in het profiel, dus 1.e4 d5 (Scandinavisch) krijgt geen profiel en de bot kiest ...c6.
+- Doelen: c6 3,0; d5 3,0; loper op f5, g4 of g6 2,0; ...e6 met de loper uit 1,5; paard op f6 of d7 2,0; tweede paard of loper op d6/e7 1,0; rokade vóór ply 16 0,5.
+- Straffen: ...e6 met de loper nog op c8 -1,0; h-, g- of a-pion verplaatst vóór de basis klaar is -0,5; loper op f5 aangevallen zonder vrij veld op g6, g4 of d7 -1,0; ...f6 of ...b5 -0,5.
+- Toestanden van wit (`_caro_state`): `opp_bishop_harass`, `opp_advance`, `opp_classical`, `opp_fantasy`, `opp_panov`, `opp_exchange`, `opp_slav_main`, `opp_london`, `opp_two_knights`. Alleen Advance en Klassiek verzwaren de ontwikkeling (x1,5); Advance ook de centrumpionnen. De overige worden herkend voor het netwerk later (ticket 13) maar wijzigen nu geen gewicht.
+- Einde van de opening: de algemene triggers; F bij een pionruil in het centrum (bijvoorbeeld exd5 cxd5), G als de c-pion weg is, H twee zetten nadat doelen 1 tot en met 6 gehaald zijn.
+
+**Tests (32 nieuw).** Activatie in elf stellingen (Caro, Advance, Ruil, Klassiek, Slavisch, Italiaans, ...c5, 1.c4 c6, Scandinavisch, 1.d4 d5, ...Dxd5); transpositie; 1.e4 met profiel Caro kiest ...c6 met ruime voorsprong; exacte scores (8,0 met loper vóór ...e6; 5,0 met ...e6 vóór de loper; 5,5 met ...h6); ...e6 ná de loper krijgt geen straf; loper zonder terugtrekveld; negen toestanden; weging x1,5 bij Advance; de e4-bonus van Italiaans geldt niet voor zwart; de loper blijft veilig tegen g4; einde F en H; de agent kiest na 1.e4 zowel ...e5 als ...c6 en speelt na 1.e4 c6 2.d4 de zet ...d5.
+- Controle van de tests zelf: twaalf fouten in een kopie ingebouwd. Tien worden meteen gevangen. Eén (de controle of f5 echt wordt aangevallen bij `bishop_trapped`) overleefde en kreeg een nieuwe test met een niet-aangevallen loper; nu faalt die fout ook. G blijft over als dubbeling met F: valt de c-pion weg, dan zakt het aantal pionnen op c, d en e al onder de zes, dus G heeft in de praktijk geen eigen geval.
+
+**Beperkingen**
+- De varianten zijn met python-chess op legaliteit gecontroleerd, niet met Stockfish (de spec vraagt dat). Nog te doen.
+- `opp_gambit` wordt niet herkend. Een ...c5-breuk zonder terugpakken schakelt het profiel af zonder aparte controle van de structuur.
+- Niet gebouwd uit de spec: het afschakelen zodra de opstelling klaar én gerokeerd is, een eigen `max_ply` van 26 en de uitzondering op de straf voor ...e6 in de Advance-structuur.
+- Een loper op g6 telt ook als "naar buiten" (de spec noemt f5 en g4), anders verliest de bot het doel zodra g4 de loper wegjaagt.
+- Nog niet gemeten tegen Stockfish; de tests tonen dat de regels kloppen, niet dat de bot er sterker van wordt.
+
+
+## Ticket 9d: Frans als zwart openingsprofiel
+
+**Doel.** Een zwarte opening tegen 1.e4 met een pionketen (...e6 en ...d5), de pionbreuk ...c5 en een plan voor de passieve loper op c8. Het is de structuuropening naast het veiliger Caro-Kann.
+
+**Bron.** `docs/specs/opening/05_frans_profiel.md`.
+
+**Wat er veranderd is**
+- `config.py`: `FRENCH_GOALS`, `FRENCH_PENALTIES`, `FRENCH_CASTLE_BEFORE_PLY` (16), vier toestandsfactoren en `BLACK_VS_E4 = ("italian", "caro", "french")`.
+- `opening.py`: `_french` (profiel actief), `_french_flags`, `_french_state` (zeven toestanden van wit), uitbreiding van `_kind`, `profile_score`, `opponent_state`, `_profile_done` en `_trigger` (familie `french`). In `_caro` kwam de voorwaarde dat ...c6 nog mogelijk is alleen zolang zwart geen ...e6 speelde, zodat 1.e4 e6 niet naar Caro-Kann gaat.
+- `tests/test_opening.py`: 75 naar 107 tests. In totaal 189 tests (met ticket 9e: zie daar).
+
+**Hoe het werkt**
+- Actief voor zwart: ...e6 gespeeld (of ...exd5), geen pion op e5, een d-pion op d7 of d5 (of geruild), en wit met een pion op e4 of e5 (of een paard op e4). Zonder ...d5 maar met ...c5 is het Siciliaans en blijft dat bij het Engelse profiel. ...c6 vóór ...e6 blijft Caro-Kann.
+- Doelen: e6 3,0; d5 3,0; paard op f6 of c6 2,0; ...c5 (of c7 met paard op c6 en pion op d5) 2,0; tweede paard of loper op e7/d6 1,0; rokade vóór ply 16 0,5; plan voor de loper (niet meer op c8, of ...b6) 0,5.
+- Straffen: ...dxe4 (d-lijn leeg zonder ruil) -0,5; h-, g- of a-pion vóór de basis klaar is -0,5; ...f5 of ...f6 vóór de basis klaar is -1,0; loper nog op c8 na ply 16 zonder ...b6 -0,5.
+- Toestanden van wit, met prefix `fr_` omdat Caro-Kann dezelfde namen met andere gewichten gebruikt: `fr_kingside_attack` (Dg4, Dh5 of Pg5), `fr_advance`, `fr_winawer`, `fr_tarrasch`, `fr_classical`, `fr_exchange`, `fr_kia`. Gewicht x1,5: Advance op centrumcontrole (druk op d4), Tarrasch op ontwikkeling, Winawer en aanval op de koningsvleugel op rokade.
+- Einde van de opening: de algemene triggers; F bij elke pionruil op de c-, d- of e-lijn (dxc5, exd5 exd5, ...dxe4); G als de f-pion geruild is (...fxe5), want dat laat F niet afgaan; H twee zetten nadat doelen 1 tot en met 6 gehaald zijn.
+
+**Tests (32 nieuw).** Activatie in tien stellingen; ...e6 als eerste zet met ruime voorsprong; transpositie (1.d4 e6 2.e4 d5); exacte scores (8,0 met paard of ...c5; 5,5 na ...h6; 5,0 na ...f5; 10,0 na ...Pc6; 6,5 met ...b6; 9,5 met de loper nog op c8 na ply 16); ...dxe4 kost zijn straf (2,5); ...c5 in de Advance en dubbele pionnen na Lxc3+ bxc3 worden niet gestraft; zeven toestanden en de gewichten; de agent laat de loper op b4 niet staan na a3; einde F, G en H; de agent speelt ...d5 na 1.e4 e6 2.d4 en ...Pc6 daarna; na 1.e4 komen ...e5, ...c6 en ...e6 alle drie voor.
+- Controle van de tests zelf: zestien fouten in een kopie ingebouwd. Vijf overleefden eerst (straf voor de loper op c8, plan voor de loper, de G-trigger en twee gewichten) en kregen een scherpere test. Daarna faalt bij elke fout minstens één test.
+
+**Beperkingen**
+- De varianten zijn met python-chess op legaliteit gecontroleerd, niet met Stockfish (de spec vraagt dat). Nog te doen.
+- `opp_gambit` wordt niet herkend. `...c5 met steun` is een benadering (c7, paard op c6 en pion op d5). De Tarrasch-toestand is Pd2 met een witte pion op d4. De aanval op de koningsvleugel is Dg4, Dh5 of Pg5, zonder Ld3.
+- Niet gebouwd uit de spec: het afschakelen zodra de opstelling klaar én gerokeerd is, een eigen `max_ply` van 26 en het onderscheid van een zinvolle ...dxe4 (de zoeker beslist).
+- Na 1.e4 e6 2.d4 d5 3.Pc3 kiest de bot altijd ...Pc6 (10,0 tegen 8,0 voor ...Pf6 of ...c5). Dat is een gevolg van de beginwaarden en iets voor de training.
+- Nog niet gemeten tegen Stockfish.
+
+
+## Ticket 9e: Siciliaans als zwart openingsprofiel
+
+**Doel.** De scherpste zwarte opening tegen 1.e4: ...c5, ...Pf6, steun in het centrum en snel rokeren, met een asymmetrische structuur na ...cxd4. Het is het zwaarste profiel van de set voor de veiligheidscontrole en de zoeker.
+
+**Bron.** `docs/specs/opening/06_siciliaans_profiel.md`.
+
+**Wat er veranderd is**
+- `config.py`: `SICILIAN_GOALS`, `SICILIAN_PENALTIES`, `SICILIAN_CASTLE_BEFORE_PLY` (16), zes toestandsfactoren en `BLACK_VS_E4` met `"sicilian"`.
+- `opening.py`: `_sicilian` (profiel actief), `_sicilian_flags`, `_sicilian_state` (zes toestanden van wit), uitbreiding van `_kind`, `profile_score`, `opponent_state`, `_profile_done` en `_trigger` (familie `sicilian`, met tegengestelde rokade). In `_caro` kwam de eis dat wit nog een d-pion heeft bij de Ruil-structuur, anders ziet de code een geruild Siciliaans als Caro-Kann.
+- `tests/test_opening.py`: 107 naar 134 tests. In totaal 216 tests. Twee oude tests veranderden: 1.e4 c5 gaf eerder het gespiegelde Engelse profiel en geeft nu het Siciliaanse.
+
+**Hoe het werkt**
+- Actief voor zwart: een pion op c5 (of de c-pion is tegen wits d-pion geruild) terwijl wit een pion op e4 of e5 heeft. Het gaat vóór het Italiaanse profiel (Sveshnikov heeft c5 én e5), maar ná Caro-Kann en Frans. Zonder witte e4 blijft ...c5 het gespiegelde Engelse profiel (bijvoorbeeld 1.Pf3 c5).
+- Doelen: c5 (of geruild) 3,0; paard op f6 2,0; pion op d6 of e6 2,0; paard op c6 of d7, of loper op g7, 2,0; loper op e7, g7 of e6 1,0; rokade vóór ply 16 1,0; tegenspel (toren c8, ...b5 of ...a6) 0,5.
+- Straffen: ...d5 vóór de basis klaar is -0,5; ...e5 zonder ...Pc6 of ...d6 -0,5; koning in het centrum na ply 16 terwijl het centrum open is (minder dan 4 pionnen op de d- en e-lijn) -1,5; ...h6 of ...g5 vóór de rokade -0,5; ...Dxb2 met een ontwikkelingsachterstand -1,0.
+- Toestanden van wit: `opp_attack` (Le3 met f3, g4 of Dd2), `opp_grand_prix`, `opp_rossolimo`, `opp_open`, `opp_alapin`, `opp_closed`. Gewicht x1,5: Open, Rossolimo en Alapin op ontwikkeling (Alapin ook op centrumpionnen), Gesloten op centrumpionnen, Grand Prix en aanval op rokade.
+- Einde van de opening: de algemene triggers; F bij de eerste pionruil in het centrum (voor het Siciliaans is dat bijna altijd ...cxd4); H bij tegengestelde rokade, direct; I twee zetten nadat doelen 1 tot en met 6 gehaald zijn (de spec noemt dit I, omdat H hier de tegengestelde rokade is; bij de andere profielen blijft het H).
+
+**Tests (27 nieuw).** Activatie in negen stellingen; de geruilde structuur wordt geen Caro-Kann; ...c5 wint als eerste zet met voorsprong; transpositie (e4 c5 Pf3 d6 en e4 d6 Pf3 c5); exacte scores (7,0; 5,5; 2,5 voor ...d5 en ...e5 zonder voorbereiding en ...h6; 5,0 als ...e5 voorbereid is; 3,5 tegen 5,0 voor de koning in het open centrum na ply 16; 4,0 voor ...Dxb2 bij achterstand; 10,0 voor de fianchetto); zes toestanden en gewichten; einde F, H en I; de agent kiest na 1.e4 alle vier ...e5, ...c6, ...e6 en ...c5.
+- Controle van de tests zelf: vijftien fouten in een kopie ingebouwd. Vier overleefden eerst (straf voor de koning in het centrum, straf voor ...Dxb2, het doel voor de loper en een gewicht) en kregen een scherpere test met een exacte score. Daarna faalt bij elke fout minstens één test.
+
+**Beperkingen**
+- De varianten zijn met python-chess op legaliteit gecontroleerd, niet met Stockfish (de spec vraagt dat). Nog te doen.
+- Niet gebouwd uit de spec: `opp_gambit` (Morra), het afschakelen van een vastzittende c-pion, het afschakelen zodra de opstelling klaar én gerokeerd is, de aparte trigger G (centrumbreuk; valt samen met F) en een eigen `max_ply` van 22.
+- "Pionroof met de dame" is alleen ...Dxb2; andere gevallen vangt de gewone veiligheidscontrole. `opp_attack` is een benadering (Le3 met f3, g4 of Dd2), zonder de Nxe6-offerlijn.
+- Het profiel is risicovol: de spec waarschuwt dat het zonder boek de meeste materiaalfouten geeft. Meet het apart (`BLACK_VS_E4 = ("sicilian",)`) vóór je het in het mengsel laat.
+- Nog niet gemeten tegen Stockfish.
+
+
+## Ticket 10: Heuristics, middenspel-evaluatie
+
+**Doel.** Na de opening kent de bot nu alleen materiaal. Deze evaluatie geeft de zoeker een oordeel over een stelling: koningsveiligheid, mobiliteit en pionstructuur naast het materiaal. Dezelfde gewichten (in `config.py`) worden later door het netwerk bijgesteld.
+
+**Bron.** `docs/specs/middle/02_middenspel_heuristiek.md` (punten 1, 2.1, 2.2, 2.3 en 2.6; de spec raadt zelf aan daarmee te beginnen) en de veiligheidsregel uit `01_middenspel_zoeker_en_overgang.md`.
+
+**Wat er veranderd is**
+- `fiveaichess/heuristics/middlegame.py` (nieuw): `features(board, kleur)` met de kenmerken en `evaluate_middlegame(board)` in centipion vanuit de speler aan zet.
+- `fiveaichess/utilities/middlegame_utility.py` (nieuw): `MiddlegameUtility`, dezelfde `Utility`-interface als `MaterialUtility`; de waarde is in pionnen en vanuit wit, zodat zoeker en quiescence niets hoeven te weten.
+- `config.py`: `MG_*`-waarden en `MG_WEIGHTS` (één gewicht per kenmerk).
+- `chess_agent.py`: de veiligheidscontrole van de opening (`_safe_moves`) rekent altijd met materiaal, ook als de zoeker een andere evaluatie gebruikt. Anders zou een positionele term een goede openingszet laten afvallen.
+- `scripts/play_match.py`: schakelaar `--bot-midgame`.
+- `tests/test_middlegame.py` (nieuw): 34 tests. In totaal 251 tests.
+
+**Wat de evaluatie telt (beginwaarden in cp)**
+- Materiaal: pion 100, paard 320, loper 330, toren 500, dame 900; loperpaar +30; tempo +10 voor de speler aan zet.
+- Plaatsing: paard +5 en loper +2 per stap naar het midden (een formule, geen tabel).
+- Koningsveiligheid: schildpion +10, ontbrekende schildpion -15 (alleen met de koning op een vleugel), open lijn bij de koning -20, aanvallers in de koningszone volgens de tabel 0, 0, 10, 25, 50, 80, 120 (minstens twee aanvallers), koning in het open centrum zonder rokaderecht -50, verdedigers in de zone +10. Dit telt volledig bij veel stukken en neemt af tot 25% als het niet-pionmateriaal zakt naar 1000.
+- Mobiliteit: veilige velden (niet gedekt door een vijandelijke pion) min een basisniveau, per veld paard 4, loper 5, toren 2, dame 1. Slecht geplaatst: toren in de hoek met een pion op de lijn -10, paard op de a- of h-lijn -15, loper met hooguit één veilig veld -15.
+- Pionnen: dubbel -12 per extra pion, geïsoleerd -15 (a tot en met d: -12), achtergebleven -10, vrijpion 20/35/60/100 naar rang (x1,5 als beschermd), pionketen +5 per beschermde pion.
+
+**Tests (34).** Elk kenmerk heeft een stelling met een exacte verwachting: schild en open lijn, minstens twee aanvallers (één aanvaller telt niet), verdedigers, koning in het centrum, mobiliteit en vijandelijke pionnen, slechte toren en loper, dubbele, geïsoleerde, achtergebleven en vrijpionnen (ook voor zwart), pionketen. Verder: elk kenmerk heeft een gewicht; de startstelling is precies het tempo; een gespiegelde stelling geeft dezelfde waarde (twaalf willekeurige stellingen); een dame meer is veel meer dan een pion meer; de schaal voor de koningsveiligheid; het teken van `MiddlegameUtility`; de agent pakt een gratis dame; de veiligheidscontrole geeft dezelfde zetten met beide evaluaties.
+- Controle van de tests zelf: vijftien fouten in een kopie ingebouwd. Drie overleefden eerst (loperpaar, schild bij een koning in het midden en de steun bij een achtergebleven pion) en kregen een test. Daarna faalt bij elke fout minstens één test.
+
+**Snelheid (gemeten, spec streeft naar ongeveer 100 µs).** Eén aanroep kost ongeveer 440 µs. In 5 seconden zoekt de bot in een middenspelstelling 11 400 knopen met de nieuwe evaluatie tegen 85 000 met alleen materiaal: ruim 7 keer minder. Bij 0,1 s per zet in de wedstrijden betekent dat waarschijnlijk 1 tot 2 plies minder diepte. Dat kan het voordeel van de evaluatie opheffen; meet dit tegen Stockfish voordat je erop bouwt.
+
+**Beperkingen**
+- Niet gebouwd uit de spec: de aanpassingslaag (punt 3: open of gesloten centrum, tegengestelde rokade, voor- of achterstand), open lijnen en buitenposten (2.4), hangende stukken (2.5), de vloeiende overgang naar het eindspel, het leren van de gewichten uit data (punt 5) en een regressietest op de verloren partij (die staat niet in het project).
+- Plaatsing is een formule in plaats van tabellen. "Opgesloten loper" is een loper met hooguit één veilig veld. Het vrijpionbonus voor "geen stoppers" (+25%) ontbreekt.
+- De stellingen in de tests zijn met python-chess gecontroleerd, niet met Stockfish (de spec vraagt dat).
+- De evaluatie is alleen in de zoeker aangesloten (`--bot-midgame`); de agent gebruikt ze niet vanzelf, en `example_engine.py` heeft de optie niet.
+
+
+---
+
+## Ticket 11: Heuristics, eindspel-evaluatie
+
+**Doel.** Een eigen eindspel-evaluatie (spec `docs/specs/end_game/01` en `02`, zonder tablebases of bibliotheek-functies voor eindspelkennis) die vloeiend overgaat uit de middenspel-evaluatie van ticket 10.
+
+**Wat er gebouwd is**
+- `fiveaichess/heuristics/endgame.py`:
+  - `phase_value(board)`: niet-pionmateriaal (paard/loper 1, toren 2, dame 4) gedeeld door 24, dus 0 = kale koningen en 1 = alle stukken.
+  - `insufficient_material(board)`: eigen versie (K tegen K, K+L, K+P, K+P+P tegen K, lopers op één kleur). Een stelling zonder matmogelijkheid geeft 0.
+  - `_mopup`: bonus voor de winnaar als de tegenstander alleen een koning heeft en dame, toren of twee lopers van ongelijke kleur heeft: `10 * (6 - centraliteit van de verliezende koning) + 10 * (14 - afstand tussen de koningen)`. Bij loper + paard drijft hij de verliezende koning naar een hoek met de kleur van de loper.
+  - `_general`: stukwaarden met pion 120, koning naar het midden (+10 per stap), vrijpionnen naar rang (25, 45, 80, 140), x1,5 als beschermd en x1,25 als de vijandelijke koning ver van het promotieveld staat, eigen koning bij de vrijpion, toren achter de vrijpion (+30) en op de 7e rij (+30), dubbele, geïsoleerde en achtergebleven pionnen, mobiliteit met factor 0,5 van het middenspelgewicht.
+  - `_scale`: schaalfactor voor remisetendens: lopers van ongelijke kleur (0,3, of 0,5 bij twee of meer pionnen verschil), verkeerde loper met een randpion (0), dame tegen een pion op de 7e rij van de a-, c-, f- of h-lijn (0,2).
+  - `evaluate_endgame`: algemene evaluatie plus mat-bonus, maal de schaal, plus tempo. Een herhaalde stelling kost de winnende kant 30 cp en geeft de verliezende kant 20 cp.
+  - `evaluate_game`: blendt middenspel en eindspel lineair naar de fasewaarde: alleen middenspel boven 0,45, alleen eindspel onder 0,25. De overgang is stateloos (UCI geeft geen geschiedenis), en doordat hij continu is, is hysterese niet nodig.
+- `fiveaichess/utilities/endgame_utility.py`: `EndgameUtility` (zelfde interface als `MiddlegameUtility`, in pionnen vanuit wit).
+- `config.py`: alle `EG_*` gewichten.
+- `scripts/play_match.py`: optie `--bot-endgame` (vervangt `--bot-midgame`; de eindspel-utility bevat het middenspel al).
+- `fiveaichess/agents/chess_agent.py`: de zoeker werkt nu op `board.copy()` met zetgeschiedenis in plaats van `copy(stack=False)`, zodat herhaalde stellingen over de partij heen herkend worden.
+
+**Afwijking van de spec.** De mop-up-weging voor de afstand tussen de koningen staat op 10 in plaats van 4. Met 4 won de bot K+T tegen K op diepte 3 maar 4 van de 6 keer (tegen een willekeurige verdediger), met 10 6 van de 6. K+D won hij steeds.
+
+**Tests** (`tests/test_endgame.py`, 38; plus 1 in `tests/test_match.py`; totaal 291): fasewaarde, onvoldoende materiaal (11 stellingen), mop-up exact, loper + paard naar de juiste hoek, vrijpion exact, de modificaties met `monkeypatch` van de config (een gewicht moet de score alleen veranderen als de stelling erom vraagt), schaalfactoren, kleur wisselen en spiegelen geeft dezelfde waarde voor de speler aan zet, herhaling, blend en de utility. Twee partijtests: de bot geeft mat met K+D tegen een willekeurige verdediger binnen 50 zetten, en laat de toren niet staan.
+
+**Mutatiecontrole.** 40 fouten in een kopie van `endgame.py` (omgekeerde kleur, verkeerde rij of hoek, `<` voor `<=`, weggelaten term, enzovoort): alle 40 worden door minstens één test gevangen.
+
+**Snelheid.** Eén aanroep van `evaluate_endgame` kost ongeveer 100 tot 120 µs, dus sneller dan de middenspel-evaluatie (ongeveer 440 µs). In het eindspel kost de blend dus geen diepte.
+
+**Niet gebouwd of niet gecontroleerd**
+- De eigen KPK-tabel met retrograde analyse, de regel van het vierkant, oppositie en sleutelvelden (spec 1.3 en 1.8); de torenstellingen Lucena, Philidor en Vancura (1.5); de loper-tegen-paard- en paardeindspel-bonussen (1.7); de verre vrijpion en pionmeerderheid; "koning dicht bij de zwakke pionnen van de tegenstander"; de bonus voor een pionzet of slag bij een gewonnen stelling.
+- Zoekaanpassingen (spec punt 4): null-move staat niet in de zoeker, dus daar is niets uit te zetten. Promotie-extensies en schaakzetten in quiescence zijn niet gebouwd.
+- K+L+L tegen K wint de bot op diepte 3 maar 2 van de 6 keer en K+L+P tegen K niet gemeten; dat is een kwestie van zoekdiepte. Met de klok (0,1 s per zet) zoekt de bot in zulke stellingen dieper.
+- De teststellingen zijn met python-chess gecontroleerd, niet met Stockfish; "dame tegen pion" volgt de lijst a-, c-, f- en h-pion uit de theorie (de spec noemt de c-pion twee keer, in beide groepen).
+- `ENDGAME_ENTER`/`EXIT` en de blendgrenzen 0,45 en 0,25 zijn schattingen, niet gekalibreerd met `calibrate_phase.py`.
+- Niet gemeten tegen Stockfish: dat is jouw volgende stap.
+
+
+---
+
+## Ticket 12: Dataset voor middenspel en eindspel (Lichess-evaluaties)
+
+**Doel.** Trainingsdata (x = kenmerken, y = Stockfish-beoordeling) voor het middenspel- en het eindspelnetwerk, uit de open dataset `Lichess/chess-position-evaluations` (CC0). De dataset wordt gestreamd en niet gedownload. Dit ticket bouwt alleen de pijplijn voor middenspel en eindspel; de opening krijgt een eigen, kleine dataset met Stockfish als leraar (nog open).
+
+**Wat er gebouwd is**
+- `fiveaichess/dataset.py` (alleen python-chess nodig):
+  - `best_per_position`: per stelling de diepste evaluatie (rijen van dezelfde stelling moeten achter elkaar staan; een stelling die later terugkomt wordt overgeslagen).
+  - `check_sign`: bepaalt of `cp` vanuit wit of vanuit de speler aan zet is, via de correlatie met het materiaalverschil.
+  - `make_records`: laat mat, ontbrekende `cp`, te lage diepte, ongeldige of afgelopen stellingen en onvoldoende materiaal weg en telt waarom. De fasewaarde bepaalt of een stelling bij het middenspel (boven `--grens`, standaard 0,35) of het eindspel hoort. Het label is `cp` vanuit wit, afgekapt op `--clip` (standaard 1000).
+  - `write_dataset`: schrijft `<fase>_train.csv` en `<fase>_test.csv`. De splitsing hangt van een hash van de FEN (zonder zetnummers) af, dus dezelfde stelling komt nooit in beide delen.
+- `scripts/maak_dataset.py`: de opdrachtregel (stream via de bibliotheek `datasets`, of een lokaal parquet- of jsonl-bestand met `--bestand`). Zonder `--cp-van` weigert het te schrijven, zodat het teken van `cp` altijd eerst gecontroleerd wordt.
+- `endgame.py` heeft nu `endgame_features` en `eg_weights`: dezelfde berekening als voorheen, maar de kenmerken en gewichten zijn los opvraagbaar. De eindspelscores zijn niet veranderd (de 38 bestaande tests slagen ongewijzigd).
+
+**Wat een rij bevat.** `fen`, `aan_zet`, `diepte`, `fase`, `schaal`, `cp_wit` en daarna de kenmerken, elk als *wit min zwart*:
+- middenspel: de kenmerken van `MG_WEIGHTS` (met de koningsveiligheid geschaald zoals in `evaluate_middlegame`). Dan geldt: som van gewicht maal kenmerk, plus `MG_TEMPO`, is de evaluatie vanuit de speler aan zet.
+- eindspel: `material`, `king_centre`, `doubled`, `isolated`, `backward`, `mobility`, `rook_seventh`, `passed`, `king_near_passed`, `rook_behind` en `mopup`. De som van gewicht maal kenmerk, maal `schaal`, plus de tempo-bonus (maal `schaal`), is de evaluatie vanuit de speler aan zet. De kolom `schaal` is de remise-schaalfactor.
+Dat dit klopt controleren de tests: ze rekenen de evaluatie na uit de kenmerken.
+
+**Tests** (`tests/test_dataset.py`, 16; totaal 308): diepste rij en dubbele stellingen, vaste splitsing, teken van `cp`, filters met telling, label en afkappen, fasegrens, de nareken-tests voor middenspel en eindspel (inclusief weinig stukken en een verkeerde loper), het schrijven van bestanden zonder lek tussen train en test en de weigering zonder `--cp-van`.
+
+**Mutatiecontrole.** 21 fouten in `dataset.py` en 10 in de nieuwe eindspelkenmerken: alle gevangen. Eerst overleefden er zeven; daarvoor kwamen vier extra tests (weinig stukken voor de koningsschaal, afkappen naar boven, rijen zonder `cp` en `mate`, ongeldige en onvoldoende stellingen) en één stelling met een verkeerde loper.
+
+**Niet gedaan of niet gecontroleerd**
+- Niet gedraaid op de echte dataset: de verbinding met Hugging Face en `datasets` zijn niet getest. Het script is alleen met nagemaakte rijen getest.
+- Het teken van `cp` is niet gecontroleerd; dat doet `--controleer-teken` op de echte data.
+- Of rijen van dezelfde stelling echt achter elkaar staan, is niet gecontroleerd. Zo niet, dan is de gekozen rij niet altijd de diepste.
+- De eerste rijen van een gestreamde dataset zijn mogelijk niet representatief; `--max-rijen` en de verdeling in de uitvoer (gemiddelde `cp` en aandeel groot voordeel) helpen dat te zien.
+- Stellingen vlak na de opening (fasewaarde 1) komen in het middenspel terecht; er is geen aparte opening-filter.
+- Het eindspel-label wordt niet gecorrigeerd voor `schaal`: Stockfish ziet remise-eindspelen wel, onze evaluatie schaalt ze alleen.
+- De opening (per kandidaatzet, met Stockfish) is nog niet gebouwd.
+
+
+---
+
+## Ticket 12b: Middenspel-data klaarmaken voor het netwerk
+
+**Doel.** De CSV's van ticket 12 geschikt maken om de middenspelgewichten te leren: alleen stellingen die de middenspel-evaluatie zelf moet beoordelen, en een eerlijke split per partij in plaats van per stelling.
+
+**Waarom (gemeten op de 20 000 rijen van ticket 12).**
+- De kenmerken in de CSV kloppen: voor 1 500 rijen opnieuw berekend met `_mg_vector`, 0 verschillen.
+- De split op hash van de FEN lekt: 68 % van de teststellingen lag één zet van een trainstelling. De Lichess-dataset bevat opeenvolgende stellingen uit dezelfde partijen.
+- 48 % van de rijen heeft fase 1,0 (vaak nog opening), 3 % ligt in de blendzone met het eindspel, en 25 % is niet rustig (schaak of een winnende slag).
+- De huidige gewichten voorspellen de Stockfish-score slecht: op alle rijen is de fout in winstkans groter dan bij "altijd 0"; op de gefilterde rijen iets kleiner.
+
+**Wat er gebouwd is**
+- `fiveaichess/training_data.py`:
+  - `reject_reason(row)`: `blendzone` (fase onder `EG_BLEND_FROM`, daar mengt `evaluate_game` het eindspel in), `opening` (fase 1,0 en de opstelling niet klaar: dezelfde voorwaarde als trigger E, zonder de torenverbinding; de Lichess-FEN's hebben geen zetnummer) en `niet_rustig` (schaak, of de speler aan zet kan een duurder of ongedekt stuk slaan, zoals `_tension`).
+  - `group_positions`: pseudo-partijen. Stellingen die hooguit 4 velden verschillen (ongeveer twee zetten) komen in dezelfde groep (12 x 64 bits, union-find). Heeft numpy nodig.
+  - `split_groups`: hele groepen in willekeurige volgorde (vaste seed) naar train, val en test, 80/10/10.
+  - `near_share`: lekcontrole, het aandeel teststellingen met een trainstelling binnen 2 velden.
+  - `prepare`: leest `middenspel_train.csv` en `middenspel_test.csv` samen, filtert, groepeert, splitst en schrijft één CSV met `tempo` (+1 wit aan zet, -1 zwart), `groep` en `deel`.
+- `scripts/bereid_training_voor.py`: de opdrachtregel; toont de tellingen per filter, per deel, de grootste groep en de lekcontrole.
+
+Met `tempo` geldt: som van `MG_WEIGHTS` maal kenmerk, plus `MG_TEMPO` maal `tempo`, is de middenspel-evaluatie vanuit wit. Zo kan het lineaire model in ticket 13 ook het tempo leren.
+
+**Resultaat op de huidige 20 000 rijen.** Weg: blendzone 629, opening 8 389, niet rustig 3 557. Over: 7 425 (train 5 940, val 745, test 740). 2 357 groepen, grootste 167 stellingen (2,2 %). Teststellingen met een trainstelling binnen 2 velden: 0 % (was 68 %). Duur: ongeveer 10 seconden.
+
+**Tests** (`tests/test_training_data.py`, 9; totaal 317): de grens van de blendzone, opening weg maar een afgewerkte opstelling blijft, schaak en een winnende slag zijn niet rustig, gedekte slagen wel, stellingen één zet uit elkaar in dezelfde groep, de split houdt groepen heel en volgt 80/10/10 met een vaste seed, en een volledige run van `prepare` met de tellingen, `tempo` en de nareken-test tegen `evaluate_middlegame`.
+
+**Niet gedaan of niet gecontroleerd**
+- Nog niet gedraaid op een grotere ruwe dataset. Na de filters blijft ongeveer 37 % over, dus voor ~20 000 rijen is ongeveer 60 000 ruwe middenspelrijen nodig (zie `Commands.md`).
+- "Rustig" is een benadering (geen echte SEE, slagen van de tegenstander tellen niet).
+- Het groeperen is kwadratisch: ongeveer 10 s voor 7 500 rijen, schatting enkele minuten voor 30 000. Bij veel meer data een index per pionstructuur gebruiken.
+- Geen mutatiecontrole gedaan.
+
+
+---
+
+## Ticket 13, fase 1: middenspelgewichten leren en vastzetten
+
+**Doel.** De gewichten van de middenspel-evaluatie (`MG_WEIGHTS` en `MG_TEMPO`) bijstellen met de Stockfish-labels uit ticket 12b, en ze daarna vastzetten in een bestand waarmee de bot speelt. Opbouw zoals het deep learning-lab (`data.py`, `models.py`, `learners.py`, een trainscript en een zoekscript). Fase 2 (een MLP en een CNN als correctie) volgt later.
+
+**Wat er gebouwd is**
+- `fiveaichess/nn/data.py`: `MiddlegameDataset(pad, deel)` leest `middenspel_klaar.csv` (22 kenmerken + `tempo`, label `cp_wit`), zoals `HousesDataset`. `initial_weights()` geeft de gewichten die de bot nu gebruikt.
+- `fiveaichess/nn/models.py`: `LinearEvalModel`, dezelfde formule als `evaluate_middlegame` (`w · kenmerken`, vanuit wit). De kenmerken worden gedeeld door hun standaardafwijking, zonder bias (symmetrie). `freeze(namen)` houdt kenmerken vast. `save_weights_json` schrijft `mg_weights_v<n>.json` met het eerstvolgende vrije nummer en overschrijft nooit.
+- `fiveaichess/nn/learners.py`: `EvalRegressionLearner`, gebaseerd op `RegressionLearner`. Verlies: MSE tussen `sigmoid(eval / 400)` en `sigmoid(cp_wit / 400)` (winstkans). De leader wordt gekozen op het validatieverlies (in het lab op het trainverlies), met early stopping en een optioneel L2-anker naar de beginwaarden. `test` geeft verlies, RMSE in cp en correlatie.
+- `scripts/train_middenspel.py`: training met Adam zonder weight decay; toont eerst A0 (de huidige gewichten), dan het resultaat en per kenmerk oud, nieuw en verschil. `--finale-test` meet ook de testset, `--export` zet de gewichten vast in `data/gewichten/`.
+- `scripts/optimaliseer_middenspel.py`: grid search over learning rate, batchgrootte en anker; kiest op het validatieverlies en schrijft `reports/middenspel_hyperparameters_fase1.csv`.
+- `config.py`: `MG_WEIGHTS` is nu alleen-lezen (`MappingProxyType`). `load_mg_weights(pad)` zet `MG_WEIGHTS` en `MG_TEMPO` uit een JSON. De omgevingsvariabele `FIVEAICHESS_MG_WEIGHTS` laadt het bestand bij het importeren; zo krijgen ook de workers van `play_match.py` dezelfde gewichten. Zonder bestand gelden de beginwaarden (v0).
+- `scripts/play_match.py`: `--mg-gewichten <pad>`; de bestandsnaam komt in de uitvoer en in het label van `results.csv`.
+
+**Twee keuzes die anders zijn dan het plan**
+- *Materiaal staat vast* (`--vast material`, standaard). Vrij geleerd zakte het gewicht van `material` naar 0,65: met kenmerken die het label maar deels verklaren, krimpt de beste voorspelling naar 0 (op A0: de beste schaalfactor is ongeveer 0,6 bij elke K). Een kleinere schaal zou de middenspel-evaluatie in cp anders maken dan de eindspel-evaluatie waarmee ze in `evaluate_game` geblend wordt, en dan de marges in pionnen (`SAFETY_MARGIN`, `EQUAL_TOLERANCE`). Met materiaal vast blijft een pion 100 cp.
+- *Het anker is veel zwakker* (standaard `1e-7` in plaats van `1e-3`). Het verlies in winstkans is klein (ongeveer 0,01), dus de gradiënten ook; met `1e-3` bewoog geen enkel gewicht. Bij `1e-6` bewegen ze nog maar weinig.
+
+**Resultaat (standaardinstellingen: lr 0,01, batch 256, anker 1e-7, 23 174 rijen: train 18 555, val 2 304).**
+- Validatie: verlies 0,01178 (A0) naar 0,01067 (-9 %), correlatie met `cp_wit` 0,512 naar 0,553, RMSE 199 naar 190 cp. Ongeveer 120 epochs tot early stopping.
+- Grootste verschuivingen: `tempo` 10 naar ~21, `bishop_pair` 30 naar ~45, `king_center` -50 naar ~-23, `bad_rook` -10 naar ~-30, `doubled` -12 naar ~-24, `mob_rook` 2 naar ~10, `isolated_queenside` -12 naar ~-2. Geen gewicht wisselt van teken.
+
+**Tests** (`tests/test_nn_middenspel.py` 7, overgeslagen zonder torch; 3 extra in `test_middlegame.py`, 1 in `test_match.py`): de dataset leest alleen zijn deel; het model start exact bij `evaluate_middlegame`; symmetrie; op data met een bekend verband leert het de gewichten (materiaal blijft vast); een sterk anker houdt ze bij de start; export overschrijft niet en de bot laadt het bestand; de bot importeert geen torch; `MG_WEIGHTS` is alleen-lezen; een fout bestand wordt geweigerd; een nieuw proces krijgt de gewichten via de omgevingsvariabele; `play_match.py` met `--mg-gewichten` en `--workers 2`, en de weigering van een onbestaand bestand.
+
+**Niet gedaan of niet gecontroleerd**
+- De gewichten zijn nog niet geëxporteerd en niet gemeten tegen Stockfish: dat is de volgende stap (zie `Commands.md`). Een lager validatieverlies bewijst nog niet dat de bot beter speelt.
+- De grid search is niet volledig gedraaid (36 runs, met lr 0,001 duurt één run een paar minuten).
+- K = 400 is niet gefit. `test_bishop_pair_weight_is_used` gebruikt nu `setattr` in plaats van `setitem`, omdat `MG_WEIGHTS` alleen-lezen is.
+- Geen mutatiecontrole gedaan.
+

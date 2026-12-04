@@ -85,7 +85,7 @@ The `scripts` folder contains example scripts that show how to use the framework
 
 - `timed=False` (standaard in tests): vaste diepte `depth`.
 - `timed=True` (zo draait `example_engine.py`): zoekt diepte 1, 2, 3, ... tot de klok van de GUI (`movetime`, `wtime`/`btime`) of `time_limit_move` op is. `go depth N` zoekt altijd op een vaste diepte.
-- UCI-optie `Depth` (1 tot 8): de vaste diepte, of de maximale diepte in `timed`-modus.
+- UCI-optie `Depth` (1 tot 30): de vaste diepte, of de maximale diepte in `timed`-modus.
 
 De opbouw per stap staat in `docs/Documentatie.md`. Tests: `python -m pytest -q tests`.
 

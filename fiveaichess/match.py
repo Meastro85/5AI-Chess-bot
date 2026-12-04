@@ -9,7 +9,7 @@ import random
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 import chess
 import chess.engine
@@ -99,11 +99,13 @@ def run_match(
     max_plies: int = MAX_PLIES,
     on_new_game: Callable[[int], None] | None = None,
     on_game_done: Callable[[int, GameResult], None] | None = None,
+    ids: Iterable[int] | None = None,
 ) -> list[GameResult]:
     """Speel `games` partijen. Gepaarde openingen: partij 2k en 2k+1 hebben
-    dezelfde willekeurige opening met omgewisselde kleuren."""
+    dezelfde willekeurige opening met omgewisselde kleuren. Met `ids` speel je
+    alleen die partijnummers (voor parallelle uitvoering); `games` wordt dan genegeerd."""
     results = []
-    for i in range(games):
+    for i in (range(games) if ids is None else ids):
         pair = i // 2
         opening = random_opening(random.Random(f"{seed}-{pair}"), opening_plies)
         if on_new_game is not None:

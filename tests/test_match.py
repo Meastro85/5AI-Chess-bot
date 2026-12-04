@@ -1,4 +1,5 @@
 import io
+import json
 import random
 import subprocess
 import sys
@@ -213,8 +214,88 @@ def test_cli_end_to_end_with_fake_engine(tmp_path):
     assert len(csv_path.read_text(encoding="utf-8").splitlines()) == 3  # kop + 2 niveaus
 
 
+def test_cli_profile_options_are_applied_and_validated(tmp_path):
+    wrapper = tmp_path / ("fake.bat" if sys.platform == "win32" else "fake.sh")
+    if sys.platform == "win32":
+        wrapper.write_text(f'@echo off\r\n"{sys.executable}" "{FAKE_ENGINE[1]}"\r\n')
+    else:
+        wrapper.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_ENGINE[1]}"\n')
+        wrapper.chmod(0o755)
+    cmd = [sys.executable, str(ROOT / "scripts" / "play_match.py"), "--stockfish", str(wrapper), "--skills", "0",
+           "--games", "2", "--bot-time", "0.05", "--bot-depth", "2", "--max-plies", "30", "--bot-opening",
+           "--white-profile", "english", "--black-profile", "caro,french",
+           "--out", str(tmp_path / "m.pgn"), "--csv", str(tmp_path / "r.csv")]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    assert "wit: english; zwart tegen e4: caro,french" in result.stdout
+    cmd[cmd.index("caro,french")] = "pirc"
+    assert subprocess.run(cmd, capture_output=True, text=True).returncode == 2
+
+
 def test_cli_rejects_bad_arguments():
     script = str(ROOT / "scripts" / "play_match.py")
     for bad in (["--stockfish", "x", "--games", "3"], ["--stockfish", "x", "--skills", "25"]):
         r = subprocess.run([sys.executable, script, *bad], capture_output=True, text=True)
         assert r.returncode == 2
+
+
+def test_cli_workers_gives_same_games_as_sequential(tmp_path):
+    wrapper = tmp_path / ("fake.bat" if sys.platform == "win32" else "fake.sh")
+    if sys.platform == "win32":
+        wrapper.write_text(f'@echo off\r\n"{sys.executable}" "{FAKE_ENGINE[1]}"\r\n')
+    else:
+        wrapper.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_ENGINE[1]}"\n')
+        wrapper.chmod(0o755)
+    pgns = {}
+    for workers in ("1", "2"):
+        out = tmp_path / f"m{workers}.pgn"
+        cmd = [sys.executable, str(ROOT / "scripts" / "play_match.py"), "--stockfish", str(wrapper), "--skills", "0",
+               "--games", "4", "--bot-fixed-depth", "2", "--max-plies", "30", "--workers", workers,
+               "--out", str(out), "--csv", str(tmp_path / "r.csv")]
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+        assert result.returncode == 0, result.stderr
+        pgns[workers] = out.read_text(encoding="utf-8")
+    assert pgns["1"].count("[Event ") == 4
+    # zelfde openingen en kleuren, in dezelfde volgorde, ongeacht het aantal workers
+    openings = lambda t: [l for l in t.splitlines() if l.startswith(("[White ", "[Black "))]
+    assert openings(pgns["1"]) == openings(pgns["2"])
+    assert subprocess.run([sys.executable, str(ROOT / "scripts" / "play_match.py"), "--stockfish", "x",
+                           "--workers", "0"], capture_output=True).returncode == 2
+
+
+def test_cli_bot_endgame_option(tmp_path):
+    wrapper = tmp_path / ("fake.bat" if sys.platform == "win32" else "fake.sh")
+    if sys.platform == "win32":
+        wrapper.write_text(f'@echo off\r\n"{sys.executable}" "{FAKE_ENGINE[1]}"\r\n')
+    else:
+        wrapper.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_ENGINE[1]}"\n')
+        wrapper.chmod(0o755)
+    cmd = [sys.executable, str(ROOT / "scripts" / "play_match.py"), "--stockfish", str(wrapper), "--skills", "0",
+           "--games", "2", "--bot-fixed-depth", "2", "--max-plies", "30", "--bot-endgame",
+           "--out", str(tmp_path / "m.pgn"), "--csv", str(tmp_path / "r.csv")]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    assert "met middenspel- en eindspel-evaluatie" in result.stdout
+
+
+def test_cli_mg_weights_option(tmp_path):
+    wrapper = tmp_path / ("fake.bat" if sys.platform == "win32" else "fake.sh")
+    if sys.platform == "win32":
+        wrapper.write_text(f'@echo off\r\n"{sys.executable}" "{FAKE_ENGINE[1]}"\r\n')
+    else:
+        wrapper.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_ENGINE[1]}"\n')
+        wrapper.chmod(0o755)
+    from fiveaichess.heuristics import config as cfg
+    weights = tmp_path / "mg_weights_v1.json"
+    weights.write_text(json.dumps({"gewichten": {**cfg.MG_WEIGHTS, "tempo": 25}}), encoding="utf-8")
+    csv_path = tmp_path / "r.csv"
+    cmd = [sys.executable, str(ROOT / "scripts" / "play_match.py"), "--stockfish", str(wrapper), "--skills", "0",
+           "--games", "2", "--bot-fixed-depth", "2", "--max-plies", "30", "--bot-endgame", "--workers", "2",
+           "--mg-gewichten", str(weights), "--label", "v1", "--out", str(tmp_path / "m.pgn"), "--csv", str(csv_path)]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    assert "middenspelgewichten mg_weights_v1.json" in result.stdout
+    assert "v1 [mg: mg_weights_v1.json]" in csv_path.read_text(encoding="utf-8")
+    cmd[cmd.index(str(weights))] = str(tmp_path / "bestaat_niet.json")
+    assert subprocess.run(cmd, capture_output=True, text=True).returncode == 2
+

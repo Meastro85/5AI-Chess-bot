@@ -1,0 +1,80 @@
+{
+  "gewichten": {
+    "material": 1.0,
+    "bishop_pair": 50.53,
+    "pst": 1.15,
+    "shield": 12.69,
+    "shield_missing": -6.11,
+    "king_open_file": -24.83,
+    "king_attack": -0.43,
+    "king_center": -19.51,
+    "king_defenders": 5.29,
+    "mob_knight": 6.79,
+    "mob_bishop": 5.33,
+    "mob_rook": 10.29,
+    "mob_queen": 4.57,
+    "bad_rook": -32.38,
+    "bad_knight": -20.85,
+    "bad_bishop": -15.84,
+    "doubled": -24.2,
+    "isolated": -16.51,
+    "isolated_queenside": -1.28,
+    "backward": -18.0,
+    "passed": 0.7,
+    "chain": 3.37,
+    "tempo": 24.98
+  },
+  "meta": {
+    "datum": "2026-12-03T16:41:20",
+    "model": "LinearEvalModel",
+    "data": "data/dataset/middenspel_klaar.csv",
+    "data_sha256": "bbcf1993bf1988a5",
+    "train_stellingen": 18555,
+    "epochs_gedraaid": 14,
+    "hyperparameters": {
+      "seed": 1,
+      "batch_size": 64,
+      "lr": 0.1,
+      "anker": 0.0,
+      "vast": [
+        "material"
+      ],
+      "K": 400.0,
+      "patience": 10
+    },
+    "a0": {
+      "train": {
+        "verlies": 0.01035989448428154,
+        "rmse_cp": 183.24400996349104,
+        "correlatie": 0.46841514110565186
+      },
+      "val": {
+        "verlies": 0.011779379099607468,
+        "rmse_cp": 198.91984684477816,
+        "correlatie": 0.5115106701850891
+      },
+      "test": {
+        "verlies": 0.011971327476203442,
+        "rmse_cp": 194.5130137034538,
+        "correlatie": 0.5131912231445312
+      }
+    },
+    "resultaat": {
+      "train": {
+        "verlies": 0.009326738305389881,
+        "rmse_cp": 174.52401786716922,
+        "correlatie": 0.5125694274902344
+      },
+      "val": {
+        "verlies": 0.010576974600553513,
+        "rmse_cp": 189.51982910766884,
+        "correlatie": 0.5571774840354919
+      },
+      "test": {
+        "verlies": 0.010651041753590107,
+        "rmse_cp": 184.41384124774908,
+        "correlatie": 0.5590843558311462
+      }
+    }
+  }
+}

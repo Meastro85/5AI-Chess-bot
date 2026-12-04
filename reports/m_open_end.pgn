@@ -1,0 +1,551 @@
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "1"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1/2-1/2"]
+[SkillLevel "0"]
+
+1. e4 d6 2. d4 g6 3. Bd3 c6 4. Be3 Nd7 5. Nh3 Ngf6 6. O-O Bg7 7. Na3 e5 8. c3 d5 9. f3 a5 10. Re1 a4 11. Qd2 b5 12. Nf2 dxe4 13. Nxe4 Nd5 14. Bg5 Qb6 15. Nd6+ Kf8 16. Be4 h6 17. Bh4 Ba6 18. Nc2 Kg8 19. Bxd5 cxd5 20. Be7 Rb8 21. Rf1 b4 22. Nxb4 a3 23. Nxa6 exd4 24. Nxb8 Nxb8 25. Nxf7 dxc3+ 26. Qf2 Bd4 27. Nxh6+ Rxh6 28. bxc3 Bxf2+ 29. Rxf2 Rh7 30. Bxa3 Nd7 31. Rd1 Qe3 32. Rxd5 Qe1+ 33. Rf1 Qxc3 34. Bd6 Nf6 35. Rg5 Qe3+ 36. Rf2 Qxg5 37. g4 Qd5 38. Bf4 Qc5 39. Kf1 Qc4+ 40. Re2 Qxf4 41. Rf2 Rxh2 42. Rxh2 Qxh2 43. a4 g5 44. a5 Qh1+ 45. Ke2 Qh2+ 46. Kd3 Qe5 47. a6 Nd7 48. a7 Qd6+ 49. Ke4 Qe6+ 50. Kd4 Qe5+ 51. Kc4 Qf4+ 52. Kd5 Qxf3+ 53. Kd4 Qd1+ 54. Ke4 Qe2+ 55. Kf5 Qe5+ 56. Kg6 Qa1 57. Kxg5 Qf6+ 58. Kh5 Qf3 59. Kg5 Qe3+ 60. Kf5 Qf2+ 61. Ke4 Qxa7 62. g5 Qa3 63. g6 Qf8 64. Kd5 Qf1 65. Ke4 Qf8 66. Kd5 Qf6 67. Ke4 1/2-1/2
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "2"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. Nf3 c5 2. c4 Nc6 3. e3 e5 4. Be2 Nf6 5. Nc3 d5 6. cxd5 Nxd5 7. Qc2 Ndb4 8. Qb1 Be6 9. a3 e4 10. Qxe4 Qa5 11. O-O Bd6 12. d4 cxd4 13. axb4 Qxa1 14. Nb5 Rd8 15. exd4 Kf8 16. d5 Bxh2+ 17. Kxh2 Rxd5 18. Ng5 Ne5 19. Nxe6+ fxe6 20. Nd4 Kf7 21. Rd1 Ke8 22. Bf4 Rxd4 23. Qxd4 Nc6 24. Bh5+ Kf8 25. Qd6+ Kg8 26. Qd8+ Nxd8 27. Rxd8# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "3"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. e4 e5 2. Nf3 Qe7 3. Bc4 Nf6 4. Ng5 d5 5. exd5 h6 6. Bb5+ Bd7 7. Bxd7+ Nbxd7 8. Nf3 Nxd5 9. O-O f5 10. d4 O-O-O 11. Nc3 Nb4 12. b3 e4 13. Re1 Qf6 14. Nxe4 fxe4 15. Rxe4 g5 16. a4 Qf5 17. Qe2 a5 18. Ne5 Nf6 19. Re3 Nxc2 20. Rf3 Qe4 21. Qxe4 Nxe4 22. Ng6 Bb4 23. Ra2 Nxd4 24. Nxh8 Nc5 25. Rh3 g4 26. Rxh6 Ndxb3 27. Bg5 Rd1# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "4"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. e4 c6 2. d3 d5 3. Qe2 Nd7 4. e5 Nh6 5. Bxh6 gxh6 6. g3 Nc5 7. Bg2 Qa5+ 8. Kf1 Rg8 9. h4 Bg4 10. f3 Be6 11. Qf2 Rd8 12. Ne2 h5 13. d4 Nd7 14. Nbc3 Qa6 15. Ke1 Bh6 16. f4 Bf5 17. Bf1 Bxc2 18. Ng1 Bd3 19. Bxd3 Qxd3 20. Nge2 f6 21. Nc1 Qxg3 22. Qxg3 Rxg3 23. N3e2 Rg2 24. e6 Nb6 25. Rh3 Nc4 26. a4 Nxb2 27. Ra2 Nc4 28. Nd3 a6 29. Rg3 Rh2 30. Kf1 Rxh4 31. Rg1 Rg4 32. Rxg4 hxg4 33. a5 f5 34. Kg1 Bg7 35. Nc5 Rb8 36. Kh1 h5 37. Kh2 h4 38. Nd7 Rd8 39. Kg1 h3 40. Kh2 Rxd7 41. Ng3 Rd8 42. Ra3 Nxa3 43. Kh1 Bxd4 44. Kh2 Bc3 45. Nxf5 Bxa5 46. Kg1 b5 47. Kf1 c5 48. Ke2 d4 49. Nh4 b4 50. f5 Bc7 51. Kf2 a5 52. f6 exf6 53. Ng6 f5 54. Kg1 Rd6 55. Nf4 Ke7 56. Ng6+ Kxe6 57. Nf8+ Ke5 58. Kh1 a4 59. Kh2 b3 60. Ng6+ Rxg6 61. Kg3 b2 62. Kh2 b1=Q 63. Kg3 Nc4 64. Kf2 a3 65. Kg3 a2 66. Kf2 a1=Q 67. Kg3 Kf6+ 68. Kh4 Rh6# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "5"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. c4 e5 2. Nc3 Be7 3. Nf3 Bf6 4. e3 Nc6 5. g3 h6 6. Bg2 d6 7. O-O Be6 8. Qe2 Nge7 9. Qd3 d5 10. cxd5 Bxd5 11. Nxd5 Nxd5 12. Nxe5 Nxe5 13. Qxd5 Qxd5 14. Bxd5 O-O-O 15. Be4 c5 16. b3 Nf3+ 17. Bxf3 Rhg8 18. Rb1 Rd3 19. h3 Re8 20. b4 Rdxe3 21. dxe3 Bd8 22. bxc5 Re4 23. Bxe4 b6 24. c6 g6 25. Ba3 h5 26. Rbc1 Be7 27. Bxe7 f5 28. Bd5 a5 29. c7 h4 30. Bxh4 b5 31. Bf6 g5 32. Bxg5 b4 33. Be6+ Kb7 34. c8=Q+ Kb6 35. Bxf5 b3 36. axb3 Ka7 37. Be4 a4 38. Qb7# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "6"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. d4 Nc6 2. c3 Nf6 3. e3 d5 4. Be2 Bd7 5. Nf3 Ng4 6. b4 h5 7. b5 Na5 8. h3 Nf6 9. Nbd2 g6 10. Qa4 c6 11. Nb3 Nxb3 12. Qxb3 cxb5 13. Ne5 a6 14. e4 e6 15. Bg5 dxe4 16. f3 Be7 17. h4 O-O 18. g4 exf3 19. Nxd7 Qxd7 20. Bxf3 hxg4 21. Be2 g3 22. Qc2 g2 23. Rg1 Qc6 24. h5 Rad8 25. hxg6 Rxd4 26. Rd1 Rfd8 27. Bxf6 Bxf6 28. Kf2 Rf4+ 29. Ke3 Rxd1 30. a3 Rxg1 31. Qd3 Rf5 32. gxf7+ Kxf7 33. c4 bxc4 34. Qxf5 exf5 35. a4 Qxa4 36. Bh5+ Ke6 37. Kf2 Bd4+ 38. Ke2 Qd1# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "7"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. c4 e5 2. Nc3 Bc5 3. Nf3 Qe7 4. e3 Nc6 5. g3 e4 6. Nd5 Ne5 7. Nxe7 d6 8. Nxe5 Nxe7 9. Qa4+ c6 10. Qa5 Bb6 11. Qc3 a5 12. Qb3 a4 13. Qxb6 Nd5 14. cxd5 dxe5 15. dxc6 Bg4 16. cxb7 Rb8 17. Bb5+ Ke7 18. Bxa4 f5 19. O-O Rhf8 20. b4 Bf3 21. Bb2 Rfd8 22. Bxe5 Rd5 23. Bxb8 Rb5 24. Bxb5 g5 25. d4 exd3 26. Bxd3 Kf7 27. Bxf5 g4 28. Bxh7 Bd1 29. Raxd1 Kg7 30. Be4 Kh8 31. Be5+ Kg8 32. b8=Q+ Kf7 33. Qf6# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "8"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. Nf3 c5 2. c4 Nc6 3. d4 d5 4. cxd5 Qxd5 5. Nc3 Qd6 6. Nb5 Qd8 7. Bf4 cxd4 8. Nc7+ Qxc7 9. Bxc7 e5 10. a3 f6 11. g3 Be6 12. h4 Nge7 13. Rh2 g6 14. h5 Bh6 15. e3 Nd5 16. hxg6 hxg6 17. Bd6 dxe3 18. Bc5 exf2+ 19. Bxf2 Kf7 20. Nh4 Rag8 21. Bc4 Rd8 22. Qc2 Rhg8 23. Rd1 Bg5 24. Bxd5 Rxd5 25. Qe2 Kf8 26. Bg1 b6 27. Be3 Rxd1+ 28. Kxd1 Bb3+ 29. Kd2 Nd4 30. Qa6 Bxe3+ 31. Kxe3 Rg7 32. Qc8+ Kf7 33. Kf2 Bd5 34. Qa6 Kf8 35. Qc8+ Kf7 36. Nxg6 Rxg6 37. b3 Bxb3 38. Qd7+ Kf8 39. Rh4 Rg7 40. Rh8+ Bg8 41. Qd6+ Kf7 42. Rh6 Rg6 43. Qd7+ Kf8 44. Qc8+ Kg7 45. Rxg6+ Kxg6 46. Qxg8+ Kf5 47. g4+ Ke4 48. Qc4 b5 49. Qf7 b4 50. axb4 Nc2 51. Qg6+ f5 52. Qxf5+ Kd4 53. Qf6 Nxb4 54. Kg3 a5 55. Qb6+ Ke4 56. Qxa5 Nc6 57. Qe1+ Kd5 58. Qa1 e4 59. Qa6 e3 60. g5 Nb4 61. Qb7+ Nc6 62. Qf7+ Ke4 63. Qg6+ Kd5 64. Kf4 e2 65. Qd3+ Nd4 66. Qe4+ Kc4 67. g6 Kc5 68. Qe3 Kd5 69. Qe4+ Kc4 70. g7 Kc3 71. g8=Q e1=Q 72. Qxe1+ Kd3 73. Qe3+ Kc2 74. Qa2+ Kd1 75. Qed2# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "9"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. c4 Nf6 2. Nc3 c5 3. Nf3 Nc6 4. d3 d5 5. g3 d4 6. Nb5 Bg4 7. Bf4 Bxf3 8. exf3 Rc8 9. Bh3 e6 10. O-O Nh5 11. Qd2 Be7 12. Rab1 g5 13. Be3 dxe3 14. Qxe3 h6 15. b3 O-O 16. Rb2 a6 17. Nc3 Re8 18. Ne4 b6 19. Rc2 Ra8 20. a3 Rb8 21. Bg2 Ng7 22. f4 Nf5 23. Qe2 Ng7 24. Nxg5 Qd6 25. Bxc6 Red8 26. Nxf7 Kxf7 27. Qe4 Bf6 28. Rd2 Nf5 29. h3 Rg8 30. g4 Nd4 31. Qh7+ Rg7 32. Qxh6 Qxc6 33. Re1 Rd8 34. g5 Nf3+ 35. Kf1 Nxd2+ 36. Kg1 Bxg5 37. fxg5 Kg8 38. Rxe6 Qf3 39. Rxb6 Re8 40. g6 Re1+ 41. Kh2 Qxf2# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "10"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. c4 e5 2. Nf3 Nc6 3. g3 Nf6 4. Nc3 d5 5. Bg2 dxc4 6. O-O Bc5 7. b3 cxb3 8. Qxb3 O-O 9. Ng5 Qd4 10. Na4 h6 11. Bb2 Qxd2 12. Nxf7 Rxf7 13. Nxc5 Qxe2 14. f4 Nd4 15. Bxd4 exd4 16. Rae1 Qd2 17. Re7 Kh8 18. Qxf7 Nh5 19. Re8+ Kh7 20. Be4+ Bf5 21. Qxf5+ g6 22. Qf7+ Ng7 23. Qxg6# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "11"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. e4 Nc6 2. d4 d5 3. e5 f6 4. Nc3 Be6 5. Nf3 Bg4 6. Bb5 Qd7 7. Bxc6 Qxc6 8. O-O e6 9. a3 Ne7 10. Bf4 Nf5 11. exf6 Bxf3 12. Qxf3 gxf6 13. Qh5+ Kd8 14. Qf7 Bg7 15. h3 Qd7 16. Qxd7+ Kxd7 17. Rad1 Rac8 18. Rfe1 Rhe8 19. Rd3 b6 20. b3 h5 21. a4 c6 22. Kh1 Bf8 23. Kg1 a5 24. Kh1 Bb4 25. Kg1 h4 26. Rf3 Nxd4 27. Rd3 Nxc2 28. Red1 Bxc3 29. Rxc3 e5 30. Bxe5 fxe5 31. Rxc2 Rf8 32. Re1 Rce8 33. Kf1 Kd6 34. Rd2 Re7 35. Rc2 e4 36. Rd2 Kd7 37. Rc1 Rg7 38. Kg1 Rg6 39. Kh2 Rf5 40. Kh1 Ke7 41. Kh2 Kd7 42. Kh1 Rgf6 43. Kg1 Rg5 44. Kh2 c5 45. Kh1 Rgf5 46. Kg1 Kc7 47. Kf1 Kd6 48. Re1 Rf4 49. Rc2 Kc6 50. Rd1 Kd6 51. Re1 Kd7 52. Rd1 Kc6 53. Kg1 Rg6 54. Kh1 Re6 55. Kg1 Ref6 56. Kf1 e3 57. f3 Rg6 58. Ke1 d4 59. Rd3 Rg5 60. Rd1 e2 61. Rxe2 Rf6 62. Rc2 Kd5 63. Re2 Rf8 64. Rc1 Rfg8 65. Kf1 R5g6 66. f4 Rg3 67. Re5+ Kd6 68. Rh5 Rxg2 69. Rxh4 R2g3 70. Rh6+ Kd7 71. Rxb6 Rg1+ 72. Kf2 Rxc1 73. Rb7+ Kc6 74. Re7 d3 75. h4 Rd8 76. Kf3 d2 77. h5 d1=Q+ 78. Kg3 Rg8+ 79. Kf2 Rc2+ 80. Ke3 Qe2# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "12"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. Nf3 c5 2. e4 Nf6 3. e5 Nd5 4. Nc3 Nf4 5. d4 cxd4 6. Ne4 Qa5+ 7. Bd2 Qd5 8. Ng3 g5 9. h3 d6 10. exd6 Qe6+ 11. Be2 Nxg2+ 12. Kf1 Nf4 13. dxe7 Qxe7 14. Bxf4 gxf4 15. Bb5+ Bd7 16. Kg2 Bxb5 17. Qxd4 fxg3 18. Rhe1 Be2 19. Rad1 gxf2 20. Rxe2 Qxe2 21. Qd8# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "13"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. e4 c5 2. Nf3 a6 3. Na3 d6 4. d4 b5 5. Bg5 Nf6 6. Bd3 Nbd7 7. O-O Bb7 8. Bxf6 exf6 9. c3 c4 10. Bc2 Nb6 11. d5 Nd7 12. Qe2 Qc7 13. h3 Be7 14. Rac1 g6 15. Qe3 Rc8 16. Qf4 Qc5 17. Nd4 O-O 18. Bd1 Rce8 19. Nac2 Ne5 20. Bg4 Bd8 21. Ne3 Kg7 22. Bf3 h6 23. g3 Nd3 24. Qh4 Nxb2 25. Rb1 Qa3 26. Ng4 h5 27. Ne3 Bc8 28. Rbc1 f5 29. Qf4 Rh8 30. exf5 Nd3 31. f6+ Kg8 32. Nxc4 bxc4 33. Nc2 Qa4 34. Qxd6 Nxc1 35. Rxc1 Qa5 36. Qc6 Kh7 37. Qxc8 h4 38. Qb7 Rhf8 39. Qb4 hxg3 40. fxg3 Bb6+ 41. Kh2 Qb5 42. d6 Qg5 43. Rf1 Bc5 44. Qa5 Qxg3+ 45. Kxg3 Bxd6+ 46. Kg2 Be5 47. Nd4 Rb8 48. Qxe5 Rg8 49. Kg1 Rbe8 50. Qg3 Rh8 51. Rb1 Reg8 52. Qh4# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "14"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. d4 Nc6 2. Nf3 Nf6 3. d5 Nb4 4. c4 Ne4 5. Nc3 Nc5 6. h4 d6 7. a3 Nba6 8. e4 Bg4 9. Be2 g6 10. b4 Bg7 11. Nd4 Bxe2 12. Ndxe2 Nxe4 13. Rh3 O-O 14. Nxe4 Bxa1 15. Bh6 Bg7 16. Qc1 Bxh6 17. Qxh6 Kh8 18. b5 Nc5 19. Ng5 Nd3+ 20. Rxd3 f5 21. Qxh7# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "15"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. e4 Nc6 2. Nf3 h6 3. Be2 e6 4. O-O Nf6 5. Nc3 d5 6. Bd3 dxe4 7. Nxe4 Nh5 8. Bc4 Be7 9. d4 O-O 10. Qd2 Bd7 11. a3 f5 12. Nc3 Kh8 13. Qe2 Bd6 14. Bxe6 Qe7 15. Re1 Qxe6 16. Qxe6 Nxd4 17. Qxd7 Rf7 18. Qxf7 Nxf3+ 19. gxf3 f4 20. Qxh5 Rg8 21. Re6 Rb8 22. Bd2 Kg8 23. Rf1 Bf8 24. Bxf4 g5 25. Bxc7 Ra8 26. Qh3 Kf7 27. Be5 g4 28. Qxg4 h5 29. Qg6# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "16"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. d4 Nc6 2. e4 e6 3. Ne2 d5 4. e5 Be7 5. Nf4 Bd7 6. Be3 Nh6 7. Nh5 O-O 8. Bd3 b6 9. c3 f6 10. Bxh6 gxh6 11. Qg4+ Kh8 12. Qg7# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "17"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1/2-1/2"]
+[SkillLevel "0"]
+
+1. c4 d6 2. Nc3 Nf6 3. Nf3 c5 4. g3 g6 5. Bg2 Be6 6. d3 Qd7 7. O-O Bh3 8. Be3 Bg7 9. Bf4 b6 10. Bxh3 Qxh3 11. Qa4+ Qd7 12. Qb5 Nh5 13. Qxd7+ Kxd7 14. Bd2 f5 15. b3 Nf6 16. Be3 Ng4 17. Bd2 Ne5 18. Ng5 h5 19. f3 Nbc6 20. Rab1 h4 21. Kf2 Nb4 22. Rg1 h3 23. Kf1 Nec6 24. Re1 Bf6 25. Rb1 a5 26. Re1 Nc2 27. Rb1 Rh5 28. Nf7 Rf8 29. Rb2 Na3 30. g4 fxg4 31. fxg4 Rh7 32. Nxd6 Bxc3+ 33. Ke1 Bxd2+ 34. Rxd2 exd6 35. Kd1 Rhf7 36. Kc1 Rf2 37. Rh1 Nd4 38. Kb2 Nxc4+ 39. dxc4 g5 40. Kc3 R8f4 41. e3 Rxd2 42. Kxd2 Rf2+ 43. Kd3 Nf3 44. Ke4 a4 45. Kf5 Rxa2 46. bxa4 Rd2 47. Kf6 Rxh2 48. Rxh2 Nxh2 49. Kxg5 Nf1 50. Kf4 h2 51. a5 h1=Q 52. axb6 Qh2+ 53. Ke4 Qe5+ 54. Kf3 d5 55. cxd5 Qxe3+ 56. Kg2 Qf4 57. b7 Qb8 58. Kxf1 Qf8+ 59. Ke2 Qb8 60. d6 Qxb7 61. g5 Kxd6 62. g6 Kd5 63. Kd3 Qb2 64. Ke3 Qe5+ 65. Kd3 Qe7 66. Kc3 Qb7 67. Kd3 Qg7 68. Kd2 c4 69. Ke3 Qd4+ 70. Ke2 Qb2+ 71. Ke3 Qd4+ 72. Ke2 Qe5+ 73. Kd2 Qg5+ 74. Ke2 Qe5+ 75. Kd2 Qb2+ 76. Ke3 1/2-1/2
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "18"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. e4 c5 2. Be2 Nc6 3. c3 Nf6 4. Qa4 d6 5. d4 cxd4 6. Bb5 Nxe4 7. Bxc6+ bxc6 8. Qxc6+ Bd7 9. Qxe4 dxc3 10. Nxc3 g6 11. Nge2 e5 12. Bg5 Qb8 13. Nd5 Qxb2 14. Nc7# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "19"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. c4 c5 2. Nc3 d6 3. Nf3 g6 4. g3 Bg7 5. Bg2 Bg4 6. O-O Qd7 7. e3 h5 8. b3 Bxc3 9. dxc3 Nc6 10. e4 O-O-O 11. Bf4 e5 12. Bg5 f6 13. Be3 f5 14. Bg5 Nge7 15. Qc2 Rdg8 16. Rad1 Rg7 17. exf5 Bxf3 18. Bxf3 Rf7 19. f6 Rhf8 20. fxe7 Rxe7 21. Bxc6 Qg4 22. Bxe7 Rf3 23. Bxf3 Qe6 24. Bxd6 a6 25. Bxc5 Qf5 26. Rd3 e4 27. Bxe4 Qxc5 28. Bxg6 Qg5 29. Be4 Qg4 30. f4 a5 31. Qf2 Kc7 32. Rd5 Qxg3+ 33. hxg3 a4 34. Rxh5 Kb8 35. bxa4 Kc7 36. Kg2 Kd8 37. Bxb7 Kd7 38. Be4 Ke6 39. Kf3 Kf6 40. Qb6+ Kf7 41. g4 Ke7 42. g5 Ke8 43. Rh7 Kf8 44. Qd8# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "20"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. c4 e5 2. d4 Nc6 3. d5 Bb4+ 4. Bd2 Bxd2+ 5. Qxd2 Nd4 6. e3 Nf5 7. Nf3 d6 8. Nc3 Bd7 9. O-O-O Nf6 10. h3 O-O 11. Rg1 a6 12. Qc2 g6 13. g4 Ng7 14. Nd2 Qe7 15. a3 Rab8 16. Kb1 h6 17. f4 exf4 18. exf4 Qe3 19. Bg2 Qxf4 20. Rgf1 Qd4 21. c5 dxc5 22. Nce4 Nxd5 23. Nc4 Ba4 24. Qxa4 Nc3+ 25. bxc3 b5 26. Nb2 Qxa4 27. Nf6+ Kh8 28. Nxa4 bxa4+ 29. Ka2 Ne6 30. Bd5 Rfd8 31. Bc4 Rxd1 32. Rxd1 Kg7 33. Nd7 Ra8 34. Kb2 a5 35. Kc1 Re8 36. Bb5 Rg8 37. Bxa4 c4 38. h4 Nf4 39. Kd2 Re8 40. Bb5 Re2+ 41. Kc1 Nd3+ 42. Rxd3 cxd3 43. a4 Rc2+ 44. Kb1 Rxc3 45. Kb2 Rc2+ 46. Kb1 Rd2 47. h5 gxh5 48. Kc1 Rc2+ 49. Kd1 hxg4 50. Ba6 Rc3 51. Bc8 h5 52. Kd2 Rb3 53. Ke3 Kg6 54. Ne5+ Kf6 55. Bxg4 Kxe5 56. Bxh5 f5 57. Bd1 f4+ 58. Kd2 Rb1 59. Be2 dxe2 60. Kxe2 Ra1 61. Kf3 c5 62. Kg2 c4 63. Kh3 c3 64. Kg4 c2 65. Kf3 c1=Q 66. Kg4 Qc6 67. Kh3 Ra2 68. Kg4 Rh2 69. Kg5 Qg2# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "21"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. c4 e5 2. Nc3 Nc6 3. Nf3 d6 4. e3 g6 5. g3 Bg7 6. Bg2 Be6 7. d3 Qd7 8. O-O Nge7 9. Bd2 Rb8 10. a4 h6 11. Qb3 b6 12. Ra3 Na5 13. Qb5 f5 14. Qxd7+ Bxd7 15. Nd5 c5 16. Nxe7 g5 17. Nd5 g4 18. Bxa5 gxf3 19. Nc7+ Kd8 20. Bxf3 Kxc7 21. Bd2 h5 22. a5 h4 23. axb6+ Kxb6 24. Rb3+ Kc7 25. Ba5+ Kc8 26. Rxb8+ Kxb8 27. Rc1 Bf6 28. gxh4 Bxh4 29. Rf1 Bc8 30. Bc6 Be6 31. Rc1 f4 32. exf4 Rg8+ 33. Kf1 Bh3+ 34. Ke2 Bg4+ 35. f3 Bh3 36. fxe5 Bf5 37. exd6 Rg2+ 38. Ke3 Bh3 39. Bc7+ Kc8 40. d4 cxd4+ 41. Kxd4 Rxh2 42. b3 Bf6+ 43. Kc5 Bb2 44. Rd1 Bd7 45. Bxd7+ Kxd7 46. f4 Rh5+ 47. Rd5 Rh8 48. Rd2 Bc1 49. Rf2 Be3+ 50. Kd5 Rh5+ 51. f5 Bxf2 52. Ke5 Bg3+ 53. Kd5 Rh1 54. c5 Rh5 55. c6+ Kc8 56. Ke6 Rh4 57. f6 Rh6 58. b4 Rh2 59. f7 Rh8 60. b5 Bf4 61. Kd5 Rf8 62. Ke6 Bh2 63. Ke7 Rd8 64. Bxd8 a6 65. f8=Q Bxd6+ 66. Kxd6 Kb8 67. Bb6# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "22"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. d4 Nc6 2. e4 e6 3. h4 d5 4. exd5 exd5 5. a3 Nf6 6. Nc3 Bf5 7. g3 Qe7+ 8. Nge2 h6 9. Bg2 O-O-O 10. Be3 Qe8 11. Qd2 Kb8 12. Nf4 a6 13. Kd1 Bg4+ 14. Kc1 Ne4 15. Qd3 Nxc3 16. Qxc3 Ne7 17. Kb1 c6 18. Ka2 Nc8 19. f3 Bf5 20. Bf1 Bxc2 21. Bd2 Bf5 22. g4 Bh7 23. h5 Ka8 24. Bd3 Nb6 25. Bxh7 Rxh7 26. Qd3 Rh8 27. Rae1 Be7 28. Bb4 Rd7 29. Re2 Kb8 30. Rhe1 Nc8 31. Qf5 Rg8 32. Rxe7 Nxe7 33. Qe5+ Rc7 34. b3 f6 35. Qe2 g5 36. Nd3 Rg7 37. Qh2 b6 38. Nb2 Qd8 39. Bd6 f5 40. Qe5 Rf7 41. Qe6 Qf8 42. gxf5 a5 43. a4 Kb7 44. Bxc7 Kxc7 45. Nd3 Nxf5 46. b4 Nxd4 47. Qe5+ Kc8 48. Qxd4 Rxf3 49. Re6 Kc7 50. Qc3 Rxd3 51. Qxc6+ Kb8 52. Re8+ Qxe8 53. Qxe8+ Kc7 54. Qe7+ Kc8 55. Qe6+ Kc7 56. Qe5+ Kc6 57. Qe6+ Kc7 58. Qe2 Rh3 59. Qe7+ Kc8 60. Qe6+ Kc7 61. Qxh3 axb4 62. Qh2+ Kc6 63. Qh1 Kc5 64. Kb3 d4 65. Qc1+ Kd5 66. Qe1 d3 67. Kxb4 Kd4 68. Qc3+ Ke4 69. Qc6+ Kf4 70. Qf6+ Ke4 71. Qf1 d2 72. Qg2+ Ke3 73. Qg4 Kd3 74. Kb3 Ke3 75. Kc3 b5 76. Qh3+ Kf4 77. Qf1+ Ke3 78. axb5 g4 79. b6 g3 80. b7 g2 81. Qg1+ Ke2 82. Qxg2+ Ke3 83. Qh3+ Ke2 84. Qg4+ Ke1 85. Qe4+ Kf2 86. Kxd2 Kf1 87. Qd3+ Kg2 88. b8=Q Kg1 89. Ke3 Kg2 90. Qd1 Kh3 91. Qf1+ Kh4 92. Qh1+ Kg4 93. Qf4# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "23"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1/2-1/2"]
+[SkillLevel "0"]
+
+1. c4 c5 2. Nc3 Nf6 3. Nf3 a6 4. g3 Nc6 5. Bg2 b5 6. cxb5 Na5 7. Ne5 Bb7 8. f3 Qc7 9. d4 axb5 10. Nxb5 Qb8 11. Bg5 e6 12. O-O Be7 13. a4 Bd5 14. Qd3 cxd4 15. Qxd4 Nb3 16. Qf4 O-O 17. Bxf6 gxf6 18. Qg4+ Kh8 19. Nxd7 Qd8 20. Nxf8 Qb6+ 21. Nd4 Bxf8 22. Rad1 Rxa4 23. e3 Rb4 24. f4 Bxg2 25. Kxg2 Bc5 26. Nxb3 Rxb3 27. h4 h6 28. Rd7 Qc6+ 29. Rd5 Rxb2+ 30. Rf2 Qxd5+ 31. Qf3 Rb8 32. Qxd5 exd5 33. Kf3 Re8 34. Re2 Bb6 35. h5 f5 36. Re1 Kg7 37. Re2 Kh8 38. Re1 Kg7 39. Re2 1/2-1/2
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "24"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1/2-1/2"]
+[SkillLevel "0"]
+
+1. d4 Nc6 2. Nf3 d5 3. Bf4 Nh6 4. Bxh6 gxh6 5. Nbd2 Bf5 6. c3 e6 7. g3 Rg8 8. a3 a6 9. Bg2 Rc8 10. O-O Bd6 11. c4 Kd7 12. Re1 Qf6 13. Qa4 Kd8 14. e4 b5 15. Qb3 bxc4 16. Qb7 Na5 17. Qxa6 dxe4 18. Rxe4 Bxe4 19. Nxe4 Qf5 20. Nxd6 cxd6 21. Nh4 Qh5 22. a4 Kd7 23. Nf3 Kc7 24. Qa7+ Kd8 25. Ne5 dxe5 26. dxe5 Nc6 27. Qb6+ Kd7 28. Qb7+ Kd8 29. Bxc6 Rxc6 30. Qxc6 Qxe5 31. Qxc4 Qxb2 32. Rd1+ Ke7 33. a5 Kf8 34. Rd8+ Kg7 35. Rxg8+ Kxg8 36. a6 Kf8 37. Qc5+ Ke8 38. Qc6+ Ke7 39. Qc7+ Kf6 40. Kg2 Qb5 41. Qd8+ Ke5 42. Qc7+ Kf6 43. Qc3+ Kf5 44. Qf3+ Ke5 45. a7 Qd5 46. a8=R Qxf3+ 47. Kxf3 Kd4 48. h3 h5 49. Kg2 h4 50. Ra7 hxg3 51. f4 Kd5 52. Rb7 Kc6 53. Rxf7 Kd5 54. Rd7+ Kc6 55. Rg7 Kd5 56. Rg5+ e5 57. Rxe5+ Kd4 58. h4 h6 59. Re6 Kd5 60. Re2 Kd4 61. Re7 h5 62. Kxg3 Kd5 63. Re5+ Kc6 64. Kf3 Kd6 65. Re3 Kd7 66. Re4 Kd6 67. f5 Kd5 68. Re6 Kd4 69. Rd6+ Ke5 70. Ra6 Kxf5 71. Rh6 Ke5 72. Kg3 Ke4 73. Rxh5 Ke3 74. Rg5 Ke4 75. Rh5 Ke3 76. Re5+ Kd3 77. Rg5 Kd4 78. Kg4 Ke4 79. h5 Ke3 80. Rf5 Kd4 81. Kg3 Ke4 82. Rg5 Ke3 83. Re5+ Kd3 84. Rg5 Kd4 85. h6 Ke4 86. Rg8 Kd5 87. Kf3 Ke5 88. h7 Kd5 89. h8=Q Kd6 90. Rg1 Kd5 91. Qa8+ Kd4 92. Qd8+ Ke5 93. Qb8+ Kd5 94. Qb7+ Kd4 95. Qb4+ Kd5 96. Qa5+ Kd4 97. Qb4+ Ke5 98. Qe7+ Kd4 1/2-1/2
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "25"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. e4 Nc6 2. Nf3 d6 3. Be2 g6 4. O-O Nf6 5. Nc3 e5 6. Bc4 Bh6 7. Re1 Na5 8. Bb5+ Bd7 9. d3 Bf8 10. Bg5 Bxb5 11. Nxb5 Rc8 12. h3 Be7 13. Nxa7 Ra8 14. Nb5 Nh5 15. Bh6 g5 16. Nxe5 dxe5 17. Qxh5 c6 18. Bg7 Rf8 19. Bxf8 cxb5 20. Bg7 Nb3 21. cxb3 Bb4 22. Rf1 Rxa2 23. Rxa2 Bc5 24. Bxe5 Bxf2+ 25. Rxf2 Qe7 26. Ra8+ Kd7 27. Rxf7 h6 28. Rxe7+ Kxe7 29. Qe8# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "26"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. Nf3 c5 2. e4 Nf6 3. Nc3 Nc6 4. Bb5 d6 5. h3 Be6 6. Bxc6+ bxc6 7. b3 g6 8. Qe2 Rb8 9. O-O Nh5 10. Rd1 Nf4 11. Qa6 Qc7 12. Qf1 f6 13. d3 Bh6 14. Kh1 O-O 15. Ne2 d5 16. Re1 Nxe2 17. Rxe2 Bxc1 18. Qxc1 d4 19. Qa3 Rb5 20. Rc1 a5 21. Qb2 a4 22. Kg1 axb3 23. axb3 Ra5 24. Ra1 Rxa1+ 25. Qxa1 Qf4 26. Re1 Bxh3 27. Qa6 Bd7 28. Qb6 Qd6 29. Nh2 Be6 30. Qa7 Bd7 31. Qb7 Be6 32. Qa7 Bd7 33. Nf1 Bg4 34. Qa5 Qe5 35. Ng3 Qd6 36. Qa7 Qe5 37. Ra1 Qd6 38. Ra5 c4 39. bxc4 Rb8 40. Ra1 Rf8 41. Qb6 h6 42. Ra7 Kg7 43. c5 Qe6 44. Qc7 Re8 45. Ra6 Rc8 46. Qf4 Bd1 47. Qc1 Qg4 48. e5 fxe5 49. Rb6 Kh7 50. Qd2 h5 51. Ra6 Kh8 52. Ra1 h4 53. Nf1 Bf3 54. Ng3 Bd5 55. Qh6+ Kg8 56. Ne4 Bxe4 57. g3 Bd5 58. Ra8 Rxa8 59. Kf1 Qd1# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "27"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. e4 Nc6 2. d4 Nf6 3. Nc3 d5 4. e5 Ng8 5. Nf3 Bf5 6. Be3 a6 7. Bd3 Bg4 8. a3 Bh5 9. h3 Rc8 10. O-O e6 11. b4 Nh6 12. Rb1 Nf5 13. Bxf5 Ne7 14. Bd3 a5 15. bxa5 Rb8 16. Bf4 Ng6 17. Bb5+ c6 18. Bxc6+ bxc6 19. Rxb8 Qxb8 20. Bc1 Nh4 21. g4 Nxf3+ 22. Qxf3 Bg6 23. Bg5 Bxc2 24. a6 Bxa3 25. Nxd5 Bb3 26. Nc3 O-O 27. Ne4 h6 28. Bd2 Qb5 29. a7 Qa4 30. Kh2 Bb2 31. Nc5 Qc4 32. Rg1 Bc2 33. Nd7 Qxd4 34. Nxf8 Be4 35. a8=Q Bxf3 36. Nxe6+ Kh7 37. Nxd4 Bxd4 38. Kg3 Be3 39. Bxe3 g5 40. Kxf3 c5 41. Bxc5 f5 42. gxf5 g4+ 43. hxg4 h5 44. gxh5 Kh6 45. Qh8# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "28"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. e4 e5 2. c3 Nf6 3. d3 Bc5 4. Nf3 Nc6 5. Be2 O-O 6. b4 Bd6 7. O-O b6 8. Bg5 Ba6 9. Qa4 Bb7 10. a3 a5 11. Qc2 axb4 12. Qc1 b3 13. a4 Ra5 14. Qb2 h6 15. Bh4 g5 16. Nxg5 hxg5 17. Bxg5 Kh8 18. Qxb3 Rg8 19. Bh4 Rg7 20. Na3 Bc5 21. Nc4 Ra7 22. Ne3 Bxe3 23. fxe3 Na5 24. Qc2 Rg6 25. Bh5 Rh6 26. Rf5 Qe7 27. g3 Nc6 28. Qf2 Kg7 29. Bg5 Rxh5 30. Bxf6+ Kh6 31. Rxh5+ Kxh5 32. Qf5+ Kh6 33. Bxe7 Nxe7 34. Qxf7 Ng6 35. Qxd7 Ba6 36. c4 Kh5 37. Qh7+ Kg5 38. h4+ Kf6 39. Rf1+ Ke6 40. Qxg6+ Kd7 41. Qg4+ Kd6 42. Qg6+ Kd7 43. Qf7+ Kd6 44. Qf6+ Kd7 45. Qf5+ Kd6 46. Qf8+ Kd7 47. Rf7+ Ke6 48. Qe7# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "29"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. c4 Nf6 2. Nc3 e5 3. Nf3 e4 4. Nd4 c6 5. d3 d5 6. Bf4 Be7 7. cxd5 Nxd5 8. Nxd5 Qxd5 9. dxe4 Bb4+ 10. Bd2 Qxd4 11. Bxb4 Qxb4+ 12. Qd2 Qxd2+ 13. Kxd2 Be6 14. e3 g6 15. Be2 a5 16. Rhc1 Nd7 17. b3 f6 18. h3 Ke7 19. Rab1 Nb6 20. Ke1 Nc8 21. Kf1 Bd7 22. Rc2 Rd8 23. Re1 Nd6 24. f3 b5 25. Rd2 Nf7 26. Rc1 g5 27. Rc5 h6 28. Rd4 Be8 29. Kf2 Rdc8 30. f4 Rcb8 31. g3 a4 32. b4 a3 33. Bg4 gxf4 34. exf4 Ra4 35. h4 Rd8 36. Rxd8 Kxd8 37. e5 Kc7 38. exf6 Rxb4 39. Ke3 Rb2 40. Be6 Kb6 41. Kd4 Rb1 42. Bxf7 Rd1+ 43. Ke5 Re1+ 44. Kd6 Bxf7 45. Rxc6+ Ka7 46. Rc7+ Kb6 47. Rxf7 Re2 48. Rh7 Rxa2 49. Rxh6 Rh2 50. f7 Re2 51. f8=Q Re3 52. Kd5+ Ka5 53. Rg6 Re5+ 54. Kxe5 b4 55. Rg7 a2 56. h5 Kb5 57. h6 a1=Q+ 58. Kf5 Qe5+ 59. Kxe5 b3 60. h7 b2 61. h8=Q Ka6 62. Qb4 b1=Q 63. Qa8# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "30"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. d4 Nc6 2. c3 Nf6 3. Qc2 e5 4. e3 d5 5. Bd3 exd4 6. Nf3 dxc3 7. Nxc3 g6 8. a3 a6 9. O-O Qd6 10. b3 Be6 11. e4 d4 12. Na4 b5 13. e5 Nxe5 14. Be2 bxa4 15. Nxe5 Qxe5 16. Re1 axb3 17. Qc6+ Bd7 18. Qxa8+ Ke7 19. Bd2 b2 20. Rab1 c5 21. Bd3 Ne4 22. Bxe4 Bg7 23. Qb7 Rb8 24. Bg5+ Ke8 25. Qa7 Qxg5 26. Bb7+ Be5 27. Qxb8+ Ke7 28. Qxe5+ Qxe5 29. Rxe5+ Kd6 30. Ree1 d3 31. Rxb2 a5 32. Rbb1 d2 33. Red1 c4 34. Bc8 c3 35. Rbc1 Ba4 36. Rxc3 Bxd1 37. Rd3+ Ke5 38. Kf1 Bc2 39. Rxd2 Be4 40. Re2 h5 41. f3 f5 42. fxe4 fxe4 43. Bb7 e3 44. Bf3 Kd4 45. Rb2 a4 46. Rc2 h4 47. Bg4 Ke4 48. Rc1 Kf4 49. Bh3 Ke4 50. Bc8 Kd4 51. Ke2 Ke4 52. Bh3 Kd4 53. Rd1+ Ke4 54. Rf1 Kd4 55. Rg1 Ke4 56. Rb1 Kd4 57. Bc8 Ke4 58. Rb4+ Ke5 59. Kxe3 g5 60. Kf3 Kd5 61. Bf5 Ke5 62. Bd3 h3 63. g3 Kd5 64. Ba6 Ke5 65. Bc8 Kd5 66. Ke3 Ke5 67. Kd3 Kd5 68. Rb5+ Kd6 69. Ke4 Kc7 70. Ba6 g4 71. Rb7+ Kd6 72. Kf5 Kd5 73. Rb5+ Kd4 74. Bb7 Kc4 75. Rb2 Kc3 76. Rb5 Kc4 77. Rb1 Kd4 78. Rb4+ Ke3 79. Kxg4 Kd3 80. Be4+ Ke3 81. Kf5 Ke2 82. g4 Ke3 83. g5 Kd2 84. g6 Ke3 85. g7 Kd2 86. g8=Q Ke3 87. Qg5+ Ke2 88. Rb2+ Kd1 89. Qg1# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "31"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. e4 e5 2. Nf3 Nf6 3. d3 d5 4. Nbd2 Bd6 5. c3 O-O 6. Be2 c6 7. O-O Nbd7 8. Qc2 Bc7 9. Bd1 Nc5 10. a4 a5 11. b3 Be6 12. Ba3 dxe4 13. Bxc5 exf3 14. Bxf8 fxg2 15. Kxg2 Qxf8 16. Kg1 Nd5 17. Bf3 Nf4 18. Nc4 Rd8 19. Rad1 Bf5 20. Be4 Be6 21. d4 f5 22. Bf3 Nh3+ 23. Kg2 e4 24. Kxh3 exf3 25. Ne5 Qf6 26. Rg1 Qh6+ 27. Kg3 Bxe5+ 28. dxe5 Qg5+ 29. Kh3 f4+ 30. Qf5 Bxf5+ 31. Rg4 Qh5# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "32"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. Nf3 c5 2. e4 Nc6 3. a4 Nf6 4. Nc3 d6 5. a5 a6 6. d4 cxd4 7. Ne2 Nxe4 8. Ng3 Nxg3 9. Nxd4 Nxh1 10. Bc4 Nxa5 11. Bxf7+ Kxf7 12. Ra3 Kg8 13. Nc6 Nxc6 14. Qh5 Qb6 15. Rf3 Be6 16. Rxf8+ Kxf8 17. Qf3+ Ke8 18. b3 Rf8 19. Qxc6+ Qxc6 20. c4 Nxf2 21. Bf4 Rxf4 22. h4 Qxg2 23. Ke2 Rxh4 24. Ke1 Nd3+ 25. Kd1 Bg4# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "33"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. e4 e5 2. Nf3 Nf6 3. d3 d6 4. Nbd2 a5 5. c3 g6 6. Be2 Nc6 7. O-O a4 8. Re1 Bg7 9. b3 O-O 10. bxa4 Nd7 11. Bb2 Re8 12. g4 Nc5 13. Nb3 Nxa4 14. Rb1 Rf8 15. g5 f5 16. exf5 Bxf5 17. Bf1 d5 18. Ba1 Nb6 19. Qc2 Bc8 20. Nbd2 Bg4 21. Bg2 Qc8 22. Kh1 Qd7 23. c4 d4 24. Rb5 Na4 25. Rxb7 Nc3 26. Bxc3 e4 27. Nxd4 exd3 28. Bxc6 Bf3+ 29. N2xf3 Bxd4 30. Bxd7 dxc2 31. Nxd4 Rfd8 32. Rxc7 Ra7 33. Rxa7 c1=Q 34. Rxc1 Rc8 35. Bxc8 h5 36. gxh6 Kh8 37. h7 g5 38. Nf3# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "34"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. Nf3 c5 2. c3 Nc6 3. d4 e6 4. e4 d5 5. e5 Be7 6. Be2 Bd7 7. O-O Nh6 8. Bxh6 gxh6 9. Qc1 cxd4 10. Rd1 dxc3 11. Nxc3 Qb6 12. Qd2 Rg8 13. a3 Rg6 14. Bd3 Rg4 15. b4 a5 16. Na4 Qa7 17. Qxh6 axb4 18. h3 Rg3 19. Bc2 bxa3 20. Kh2 Qxf2 21. Rg1 Rxf3 22. Rgf1 Qxf1 23. Nb6 Qxa1 24. g3 Rf2# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "35"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. e4 d6 2. Nf3 a6 3. Na3 e5 4. Bc4 Nf6 5. d3 Bg4 6. O-O Be7 7. Re1 h6 8. c3 O-O 9. Be3 Nbd7 10. Qa4 b5 11. Nxb5 axb5 12. Qxb5 Qc8 13. a4 Bxf3 14. gxf3 c6 15. Qb4 Re8 16. a5 Nc5 17. d4 d5 18. dxc5 dxc4 19. Qxc4 Rb8 20. b4 Rd8 21. Ra2 Qh3 22. Rf1 Nh5 23. a6 Rd7 24. a7 Ra8 25. Rfa1 Bg5 26. Bxg5 hxg5 27. Ra6 Qxf3 28. Rxc6 Nf4 29. Rca6 Nh3+ 30. Kf1 Qxf2# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "36"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. e4 c5 2. h3 Nf6 3. Qe2 Nc6 4. d3 e6 5. g3 d5 6. c3 Bd7 7. Bg2 Be7 8. e5 Ng8 9. Nf3 Kf8 10. O-O Qc7 11. Na3 a6 12. Nc2 h6 13. d4 cxd4 14. Ncxd4 Nxd4 15. cxd4 Re8 16. Rd1 Bb5 17. Qe3 Qc2 18. Bd2 Qg6 19. Rac1 Rh7 20. Rc7 b6 21. Re1 a5 22. Qb3 Qd3 23. Rc3 a4 24. Qd1 Qg6 25. b3 axb3 26. Qa1 bxa2 27. Qxa2 Bd3 28. Rc7 b5 29. Qa5 Bc4 30. Nh4 Bxh4 31. Qa3+ Be7 32. Qb2 Ra8 33. Qa1 Rxa1 34. Rxa1 b4 35. Ra8+ Bd8 36. Rxd8# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "37"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. c4 c5 2. Nc3 d6 3. Nf3 Bg4 4. d3 g6 5. g3 Nc6 6. Bg2 Bg7 7. O-O Qc8 8. Be3 h6 9. Qc2 Bh3 10. Bxh3 Qxh3 11. Bf4 Nf6 12. Nb5 g5 13. Nc7+ Kd7 14. Nxa8 Ng4 15. Qb3 Rb8 16. Bd2 Bd4 17. e3 Nce5 18. Qa4+ Kd8 19. Ba5+ b6 20. exd4 Nxf3+ 21. Kh1 Qxh2# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "38"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. c4 e5 2. d3 Nc6 3. Nc3 Nf6 4. a3 d5 5. Nxd5 Nxd5 6. cxd5 Qxd5 7. b4 Nd4 8. e4 Qb5 9. Ne2 c5 10. Nxd4 cxd4 11. Bd2 Be6 12. f3 f6 13. Be2 Rd8 14. O-O Bd6 15. Qb1 Rf8 16. Qd1 h6 17. Rc1 a6 18. a4 Qb6 19. Qe1 Ke7 20. a5 Qb5 21. h3 Qe8 22. Qh4 Qg6 23. f4 exf4 24. Bh5 Qg5 25. Qxg5 hxg5 26. Bf3 Rh8 27. e5 fxe5 28. b5 axb5 29. Bxb7 Rh6 30. Rfd1 Rf8 31. Rb1 Bf5 32. a6 Bxd3 33. Rb3 Bc4 34. Rb2 g4 35. a7 gxh3 36. a8=R Rxa8 37. Bxa8 h2+ 38. Kh1 b4 39. Bxb4 Bxb4 40. Rxb4 Be6 41. Be4 Kf6 42. Rc1 g6 43. Rc6 g5 44. Rb8 Rh4 45. Rbb6 d3 46. Rxe6+ Kf7 47. Bg6+ Kg7 48. Bxd3 e4 49. g3 fxg3 50. Rb7+ Kf8 51. Bb5 Rg4 52. Re8# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "39"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1/2-1/2"]
+[SkillLevel "0"]
+
+1. e4 d6 2. Nf3 Bg4 3. Nc3 Nc6 4. d4 a6 5. Bg5 g6 6. Be2 h6 7. Be3 Nf6 8. d5 Na7 9. Rf1 Nb5 10. Nxb5 axb5 11. Bxb5+ c6 12. dxc6 Qa5+ 13. c3 Qxb5 14. cxb7 Qxb7 15. h3 Bc8 16. e5 Nd7 17. exd6 exd6 18. b4 Bg7 19. Qd3 Ra6 20. Bf4 Nf6 21. Bxd6 Qe4+ 22. Qxe4+ Nxe4 23. Be5 Kf8 24. c4 Ra3 25. c5 Bxe5 26. Nxe5 Kg7 27. c6 Be6 28. f3 Re3+ 29. Kd1 Nd6 30. Re1 Ra3 31. Re2 Rb8 32. Rd2 Ne8 33. Nd3 Nf6 34. c7 Rb7 35. Rc1 Nd5 36. c8=Q Bxc8 37. Rxc8 h5 38. Rc4 Ne3+ 39. Kc1 Nxc4 40. Rc2 Rxd3 41. Rxc4 Ra3 42. Kb2 Rba7 43. Rc7 R7a4 44. b5 Rxa2+ 45. Kb3 R4a3+ 46. Kb4 Re3 47. g3 Rb2+ 48. Kc4 Rb1 49. Rd7 Re8 50. h4 Rc8+ 51. Kd5 Rxb5+ 52. Ke4 Re8+ 53. Kd4 Rb3 54. g4 Reb8 55. Ke4 R3b4+ 56. Rd4 Kh7 57. Rxb4 Rxb4+ 58. Kd5 Rb8 59. gxh5 Rd8+ 60. Ke4 Rh8 61. f4 Re8+ 62. Kd4 Kg7 63. hxg6 f6 64. h5 Re1 65. Kd3 Re8 66. f5 Re7 67. Kd4 Re8 68. Kd5 Re5+ 69. Kd4 Kh6 70. Kd3 Re8 71. Kd4 Kxh5 72. g7 Rg8 73. Ke4 Kg5 74. Kd5 Kxf5 75. Kd4 Re8 76. Kd5 Rd8+ 77. Kc4 Rg8 78. Kd4 Kf4 79. Kd5 Rxg7 80. Kd6 Kg5 81. Kd5 Kh4 82. Kd6 Kg4 83. Kc5 Kg5 84. Kd4 Kg4 85. Kd5 Kf4 86. Kd6 Kg4 87. Kd5 1/2-1/2
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "40"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. c4 e5 2. e3 Nc6 3. d4 Nf6 4. d5 Bb4+ 5. Ke2 Ne7 6. Nf3 Ng6 7. h3 O-O 8. Qc2 d6 9. Qa4 a5 10. Bd2 Bd7 11. Qc2 Bc5 12. Ke1 h6 13. Bd3 Ne7 14. a3 Ra6 15. e4 Ng6 16. a4 Qb8 17. g3 Bd4 18. Nxd4 exd4 19. f4 b6 20. Na3 c5 21. Nb5 Bxb5 22. axb5 Ra7 23. Rg1 Qc8 24. Rh1 Qb8 25. Bc1 Rc7 26. Kd1 Qa8 27. Re1 Rb7 28. Re2 Rc7 29. e5 Nxd5 30. cxd5 Qxd5 31. exd6 Qxd6 32. Qc4 Kh8 33. Ra3 Rg8 34. Kc2 Ra7 35. Bd2 Rb7 36. Bc1 Ra7 37. Bd2 Rb7 38. h4 Ra7 39. h5 Nf8 40. Re5 Ne6 41. Rd5 Qe7 42. Ra1 Qf6 43. Rd6 Rb7 44. Rh1 Rbb8 45. Kc1 Qe7 46. Qd5 Rb7 47. Bc2 Rbb8 48. Rd7 Qf6 49. Qe4 Rbc8 50. Qh7# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "41"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1/2-1/2"]
+[SkillLevel "0"]
+
+1. c4 e5 2. Nc3 Nf6 3. Nf3 e4 4. Nd4 c5 5. Nf5 d6 6. Qa4+ Qd7 7. Qxd7+ Bxd7 8. Ne3 g6 9. b3 Bg7 10. g3 Nc6 11. f3 h5 12. Rg1 O-O 13. f4 Rae8 14. Rb1 Ng4 15. Nxg4 Bxc3 16. dxc3 Bxg4 17. Be3 Be6 18. Kf2 f6 19. Bg2 Bd7 20. Kf1 f5 21. Kf2 Bc8 22. b4 b6 23. b5 Ne7 24. a3 Be6 25. Rgd1 Rd8 26. Rg1 Rde8 27. Rgd1 Kf7 28. Rxd6 Bxc4 29. Bh3 Nc8 30. Rd7+ Ke6 31. Rg7 Ne7 32. Bg2 Rh8 33. a4 Kf6 34. Rxe7 Rxe7 35. Kf1 Kf7 36. Rd1 h4 37. gxh4 Ke6 38. Bf2 Kf7 39. Rd6 Bb3 40. a5 Rb8 41. axb6 axb6 42. Bh3 Ra7 43. Kg2 Ra5 44. Rd7+ Kf6 45. Rd6+ Be6 46. c4 Kf7 47. Be1 Ra3 48. h5 gxh5 49. Rd2 Rg8+ 50. Bg3 Rb3 51. Rd6 Rb4 52. Rxb6 Rxc4 53. Kg1 h4 54. Rb7+ Kg6 55. Bxh4 Rg7 56. Rxg7+ Kxg7 57. b6 Rb4 58. Bd8 Rb1+ 59. Kf2 Kg6 60. Ke3 Rb3+ 61. Kf2 Rxh3 62. Kg2 Ra3 63. b7 Rb3 64. Be7 Rxb7 65. Bxc5 Bd5 66. h4 Kh5 67. Kg3 Bc4 68. e3 Kg6 69. Bd4 Kf7 70. h5 Rb5 71. h6 Kg6 72. Bg7 Rb8 73. Kh4 Rb5 74. Kg3 Rb6 75. Kh4 Rb3 76. Bd4 Rb1 77. Bg7 Rb3 78. Bd4 Rb1 79. Bg7 1/2-1/2
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "42"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1/2-1/2"]
+[Termination "afgebroken na 200 plies (remise)"]
+[SkillLevel "0"]
+
+1. Nf3 c5 2. Nc3 Nc6 3. d4 e6 4. d5 exd5 5. Qxd5 b6 6. Bf4 Nf6 7. Qc4 d5 8. Qd3 Bd6 9. Bg5 d4 10. Ne4 Nb4 11. Nxf6+ Qxf6 12. Qb5+ Bd7 13. Qxb4 Qxg5 14. Qxd4 cxd4 15. Nxg5 O-O 16. Ne4 Bf4 17. Rd1 Be5 18. Rg1 Bxh2 19. Rxd4 Bxg1 20. Rxd7 Kh8 21. e3 Bh2 22. g3 Bg1 23. Nd6 f5 24. Bd3 g6 25. Bc4 a6 26. Nf7+ Kg7 27. Kf1 Rac8 28. Nd6+ Kh6 29. Nxc8 Rxc8 30. Bb3 Bh2 31. c3 b5 32. Rd4 Kg5 33. Rd1 h5 34. a3 h4 35. Kg2 hxg3 36. fxg3 Rh8 37. Rd4 a5 38. Bc2 a4 39. Bd3 Bxg3 40. Kg1 Bh2+ 41. Kh1 Bf4+ 42. Kg2 Bxe3 43. Rb4 Rf8 44. Be2 Bc5 45. Rxb5 Bd6 46. Bc4 Bc7 47. Kf2 Bf4 48. Rb4 Bc1 49. Ke2 f4 50. Kf3 Kf5 51. Rb7 g5 52. Bd3+ Ke5 53. Kg4 f3 54. Rb4 f2 55. Re4+ Kd5 56. Rxa4 Bxb2 57. Bf1 Bc1 58. Rc4 Ke5 59. Rd4 Rf7 60. Kg3 Bxa3 61. Rd1 Ke4 62. Rd4+ Ke3 63. Rd3+ Ke4 64. Rd1 Rf3+ 65. Kg2 g4 66. c4 g3 67. Rd8 Be7 68. Re8 Rf7 69. Rg8 Bd6 70. Rh8 Be5 71. Rh3 Rf3 72. c5 Ke3 73. Rh5 Bc3 74. Rh6 Bg7 75. Rh4 Bf6 76. Rh7 Ke4 77. Rh3 Be5 78. Rh7 Rc3 79. Be2 Rxc5 80. Bf3+ Ke3 81. Ba8 Rc2 82. Rh5 Bd6 83. Rf5 Rb2 84. Rf6 Be7 85. Rf3+ Kd4 86. Rxg3 Bf6 87. Bf3 Be5 88. Rh3 Ke3 89. Bc6+ Kd4 90. Bf3 Bd6 91. Bc6 Ra2 92. Bd7 Rb2 93. Rh8 Rc2 94. Be8 Bf4 95. Ba4 Ra2 96. Rh4 Ke3 97. Bd1 Be5 98. Bh5 Rd2 99. Rh3+ Ke4 100. Be8 Ra2 1/2-1/2
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "43"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. c4 e5 2. Nc3 Bc5 3. Nf3 d6 4. e3 Bb4 5. g3 Bg4 6. Bg2 Nc6 7. O-O Qd7 8. Re1 h5 9. Qa4 h4 10. Nxh4 g5 11. Bxc6 bxc6 12. Qxb4 a5 13. Qb7 Rc8 14. Ng2 Ne7 15. b3 Bf3 16. d4 Qh3 17. Nh4 Rxh4 18. gxh4 Qg2# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "44"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. c4 e5 2. Nf3 Nc6 3. Nc3 Nf6 4. d4 Bd6 5. d5 Ne7 6. Qc2 b6 7. Bd2 h6 8. Nb5 Rf8 9. e4 Ba6 10. Nxd6+ cxd6 11. Bd3 Rb8 12. O-O g5 13. Qa4 Qc8 14. Rfe1 Ng6 15. Rac1 Ne7 16. h4 g4 17. Qa3 gxf3 18. Bxh6 fxg2 19. c5 Bxd3 20. cxd6 Nc6 21. Re3 Bxe4 22. dxc6 Rg8 23. Rxe4 Nxe4 24. Qe3 f5 25. Qb3 Rg6 26. Qd5 Rxh6 27. Qg8# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "45"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. c4 e5 2. Nc3 Nf6 3. Nf3 Qe7 4. e3 d6 5. g3 Nc6 6. Bg2 Bf5 7. O-O Qd7 8. Qe2 Be7 9. a3 e4 10. Ng5 Bg4 11. f3 exf3 12. Bxf3 Bf5 13. Nb5 a6 14. Nxc7+ Qxc7 15. Bxc6+ Bd7 16. Bxd7+ Kxd7 17. Qg2 Ke8 18. Qf3 h6 19. Ne4 Qxc4 20. Nxf6+ Bxf6 21. Qxb7 Rc8 22. d4 Bg5 23. Bd2 h5 24. Kh1 Qe6 25. Qxa6 Qd5+ 26. Kg1 Rb8 27. b4 Bf6 28. Rac1 Ra8 29. Rc8+ Rxc8 30. Qxc8+ Ke7 31. Qxh8 Bxd4 32. exd4 Kd7 33. Qxg7 Kc6 34. Rxf7 Qe4 35. Rf1 d5 36. a4 Qe2 37. b5+ Kb6 38. Qg6+ Kc7 39. Bb4 Qxf1+ 40. Kxf1 Kc8 41. Qxh5 Kc7 42. Ke2 Kd7 43. Qxd5+ Kc7 44. h4 Kc8 45. Kd3 Kb8 46. Qd7 Ka8 47. Kc4 Kb8 48. d5 Ka8 49. d6 Kb8 50. Kd5 Ka8 51. Qc8+ Ka7 52. Bc5# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "46"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "0-1"]
+[SkillLevel "0"]
+
+1. d4 Nc6 2. Nf3 d5 3. c4 dxc4 4. e4 e5 5. dxe5 Bb4+ 6. Nfd2 Nxe5 7. Be2 Nf6 8. Qa4+ Nc6 9. Nc3 Bg4 10. O-O Bxc3 11. Qxc4 Bxd2 12. Bxd2 Qxd2 13. Rfd1 Qxe2 14. Qxc6+ bxc6 15. e5 Qxe5 16. Re1 Be2 17. Rad1 O-O 18. Rd2 Ng4 19. g3 Nxf2 20. Rexe2 Ne4 21. Rxe4 Qxe4 22. Rd7 Rab8 23. Rd2 Rb5 24. Rf2 Rh5 25. Re2 Qxe2 26. h3 Qxb2 27. Kf1 Rxh3 28. a3 Rh1# 0-1
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "47"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1/2-1/2"]
+[SkillLevel "0"]
+
+1. e4 Nc6 2. Nf3 d5 3. Nc3 dxe4 4. Nxe4 Bg4 5. d4 Qd5 6. Qd3 Nb4 7. Qb5+ Bd7 8. Qxd5 Nxd5 9. Bg5 a5 10. Ne5 h6 11. Bc4 hxg5 12. Bxd5 e6 13. Bxb7 Ra7 14. Nxd7 Kxd7 15. Nxg5 Rxb7 16. Nxf7 Rh7 17. O-O-O Ke8 18. Ne5 a4 19. c3 a3 20. b3 Rh5 21. h3 Rg5 22. Rhg1 Ne7 23. Kc2 Rh5 24. Rge1 Rh6 25. Nc4 Rb8 26. Rd3 Ra8 27. Rf3 Ra6 28. g4 Rf6 29. Ree3 Kd7 30. Ne5+ Kd6 31. Nc4+ Kd7 32. Ne5+ Kd8 33. Nf7+ Kd7 1/2-1/2
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "48"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. Nf3 c5 2. Nc3 Nc6 3. d4 e6 4. Bf4 Nf6 5. dxc5 Bxc5 6. e4 O-O 7. Bd3 Ng4 8. Rf1 Nb4 9. a3 Nxd3+ 10. Qxd3 b6 11. h3 Qf6 12. g3 e5 13. Bd2 Nh6 14. O-O-O Rb8 15. Nd5 Qe6 16. Ng5 Qg6 17. Nf3 f6 18. g4 Kh8 19. Rg1 Bxf2 20. Ne7 Qf7 21. Qd6 Ba6 22. g5 Bxg1 23. Rxg1 fxg5 24. Nxe5 Qf2 25. Rd1 Qg3 26. N7g6+ hxg6 27. Nxg6+ Kh7 28. Nxf8+ Kh8 29. Qxg3 Rxf8 30. Bxg5 Bb5 31. b4 Rc8 32. Rd2 Nf7 33. a4 Bxa4 34. Bf4 Bb5 35. Rh2 d6 36. Kb1 Ba4 37. Qa3 b5 38. Bg3 Ng5 39. Bh4 Nxe4 40. Qd3 Rc4 41. Kc1 Rxb4 42. Qe3 a5 43. Bd8 d5 44. Bb6 g6 45. h4 Kh7 46. Bd4 Rc4 47. Be5 b4 48. Qh3 d4 49. Kb2 Rc3 50. Qe6 Rc6 51. Qd7+ Kg8 52. Qg7# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "49"]
+[White "ChessAgent"]
+[Black "Stockfish 19"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. c4 e5 2. Nc3 Be7 3. Nf3 d6 4. g3 Nf6 5. Bg2 O-O 6. O-O c6 7. d3 Re8 8. Be3 Ng4 9. Bd2 h6 10. Ne4 f5 11. Nc3 Bf8 12. Nh4 g5 13. Nf3 Nd7 14. Qb3 a5 15. c5+ d5 16. d4 Qe7 17. h3 Ngf6 18. e3 e4 19. Nh2 Qe6 20. a3 Bg7 21. Rfd1 Qf7 22. Ne2 a4 23. Qc2 Nf8 24. Ra2 Nh5 25. Rb1 f4 26. exf4 Nh7 27. Ng4 Rf8 28. b4 Bf5 29. Qb2 Rae8 30. Rf1 Bxg4 31. hxg4 Nxf4 32. gxf4 Qd7 33. f5 Nf6 34. f3 exf3 35. Bxf3 Re7 36. Kh2 Rxe2+ 37. Bxe2 Nxg4+ 38. Bxg4 h5 39. Bxh5 g4 40. Bxg4 Rf7 41. Bf4 Bf6 42. Qc3 Rh7+ 43. Kg1 b6 44. cxb6 c5 45. Qxc5 Rh4 46. Rg2 Qf7 47. Bh5+ Kh7 48. Bxf7 Rxf4 49. Rxf4 Bxd4+ 50. Qxd4 Kh6 51. Qh8# 1-0
+
+[Event "ChessAgent meetlat"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "50"]
+[White "Stockfish 19"]
+[Black "ChessAgent"]
+[Result "1-0"]
+[SkillLevel "0"]
+
+1. e4 e5 2. c3 Nf6 3. d4 Nc6 4. d5 Ne7 5. Nd2 d6 6. Bd3 g6 7. a4 Bg4 8. Qc2 Bh6 9. a5 O-O 10. Nc4 Bxc1 11. f3 Nexd5 12. exd5 Bg5 13. fxg4 Nxd5 14. Nh3 Qf6 15. Qf2 Qxf2+ 16. Nxf2 Rab8 17. g3 a6 18. O-O Rbc8 19. Bc2 Rb8 20. Ne4 Be3+ 21. Nxe3 Nxe3 22. Bb3 Nxf1 23. Rxf1 Rbe8 24. Nf6+ Kg7 25. Bd5 Rb8 26. Nd7 c6 27. Bc4 Rbe8 28. g5 d5 29. Nxf8 dxc4 30. Nd7 e4 31. Nb6 Re5 32. Nxc4 Rxg5 33. b4 f5 34. Rd1 Kf6 35. Rd4 Ke6 36. Rd8 Rh5 37. h4 Rh6 38. Rf8 Kd5 39. Nd2 e3 40. Nf3 e2 41. Re8 f4 42. gxf4 Kc4 43. Kf2 Kxc3 44. Rxe2 Kxb4 45. Re6 Kxa5 46. Ke2 c5 47. f5 b5 48. f6 c4 49. f7 c3 50. f8=Q Rxh4 51. Qd8+ Kb4 52. Qxh4+ Ka5 53. Qe7 b4 54. Qc5+ Ka4 55. Rxa6+ Kb3 56. Ne1 h5 57. Qd5+ Kb2 58. Qa2+ Kc1 59. Qa1# 1-0
+

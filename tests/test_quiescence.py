@@ -1,203 +1,279 @@
+"""Tests voor ticket 8: quiescence-search.
+
+Conventie: quiescence_search geeft, net als minimax, scores vanuit wit gezien
+terug (wit = positief), met een venster (alpha, beta) vanuit wit gezien.
+"""
 import random
 import time
 
 import chess
 import pytest
 
-from fiveaichess.agents.chess_agent import MATE_SCORE, MAX_QUIESCENCE_DEPTH, ChessAgent
+from fiveaichess.agents.chess_agent import (
+    MATE_SCORE,
+    MAX_QUIESCENCE_DEPTH,
+    ChessAgent,
+    SearchTimeout,
+)
 from fiveaichess.utilities.material_utility import MaterialUtility
 
 INF = float("inf")
-MIDDLE = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
 
 
-def make_agent(depth=1, quiescence=True, seed=None, timed=False):
-    return ChessAgent(MaterialUtility(), 5.0, depth=depth, seed=seed, timed=timed,
-                      use_quiescence=quiescence)
+def make_agent(depth=2, seed=None, use_quiescence=False):
+    return ChessAgent(
+        MaterialUtility(), 5.0, depth=depth, seed=seed, use_quiescence=use_quiescence
+    )
 
 
-def q(agent, fen, alpha=-INF, beta=INF, depth=MAX_QUIESCENCE_DEPTH):
-    return agent.quiescence_search(chess.Board(fen), alpha, beta, depth)
+def q(agent, fen, depth=8):
+    """Quiescence-waarde (vanuit wit) met een volledig venster."""
+    return agent.quiescence_search(chess.Board(fen), -INF, INF, depth)
 
 
-def uci(moves):
-    return [m.uci() for m in moves]
+def reference_quiescence(board, util, depth):
+    """Trage, onafhankelijke referentie: gewone minimax over de slagzetten,
+    zonder alpha-beta en zonder negamax. Scores vanuit wit."""
+    if board.is_checkmate():
+        return -MATE_SCORE if board.turn == chess.WHITE else MATE_SCORE
+    stand_pat = util.board_value(board)
+    captures = [m for m in board.legal_moves if board.is_capture(m)]
+    if depth == 0 or not captures:
+        return stand_pat
+    values = []
+    for move in captures:
+        board.push(move)
+        values.append(reference_quiescence(board, util, depth - 1))
+        board.pop()
+    if board.turn == chess.WHITE:
+        return max(stand_pat, max(values))
+    return min(stand_pat, min(values))
 
 
-# --- ticket 8, TODO 1: _capture_moves ---
+# --- _capture_moves ----------------------------------------------------------
 
-def test_capture_moves_are_only_captures():
-    board = chess.Board(MIDDLE)
-    moves = make_agent()._capture_moves(board)
-    assert sorted(uci(moves)) == ["c4f7", "f3e5"]
-
-
-def test_capture_moves_empty_in_start_position():
+def test_capture_moves_empty_at_start():
     assert make_agent()._capture_moves(chess.Board()) == []
 
 
-def test_capture_moves_ordered_biggest_victim_first():
+def test_capture_moves_only_captures():
+    board = chess.Board("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1")
+    moves = make_agent()._capture_moves(board)
+    assert moves == [chess.Move.from_uci("e4d5")]
+
+
+def test_capture_moves_best_victim_first():
+    # Pion d4 en loper e5... witte paard f3 kan dame e5 en pion d4 slaan
     board = chess.Board("4k3/8/8/4q3/3p4/5N2/8/6K1 w - - 0 1")
-    assert uci(make_agent()._capture_moves(board)) == ["f3e5", "f3d4"]  # dame voor pion
+    moves = [m.uci() for m in make_agent()._capture_moves(board)]
+    assert moves == ["f3e5", "f3d4"]
 
 
-def test_capture_moves_include_en_passant():
-    board = chess.Board("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1")
-    assert uci(make_agent()._capture_moves(board)) == ["e5d6"]
+def test_capture_moves_includes_en_passant():
+    board = chess.Board("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2")
+    moves = make_agent()._capture_moves(board)
+    assert chess.Move.from_uci("e5d6") in moves
 
 
-# --- ticket 8, TODO 2: quiescence_search ---
+def test_capture_moves_leaves_board_unchanged():
+    board = chess.Board("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1")
+    fen = board.fen()
+    make_agent()._capture_moves(board)
+    assert board.fen() == fen
 
-def test_quiet_position_gives_stand_pat():
-    agent = make_agent()
-    assert q(agent, chess.STARTING_FEN) == 0
-    assert q(agent, "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1") == 1  # alleen een witte pion
+
+# --- stand pat en slagzetten ---------------------------------------------------
+
+def test_quiet_position_equals_static_value():
+    assert q(make_agent(), chess.STARTING_FEN) == 0
+
+
+def test_quiet_position_with_material_difference():
+    # wit heeft een extra toren en niemand kan slaan
+    assert q(make_agent(), "4k3/8/8/8/8/8/8/R3K3 w - - 0 1") == 5
 
 
 def test_free_pawn_is_taken():
-    # stand pat 0, maar exd5 wint een pion
     assert q(make_agent(), "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1") == 1
 
 
 def test_hanging_queen_white():
-    # stand pat -4 (toren tegen dame), maar Rxd5 geeft +5
     assert q(make_agent(), "4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1") == 5
 
 
-def test_hanging_queen_black():
-    # gespiegeld: stand pat +4, maar Rxd5 geeft -5
+def test_hanging_queen_black_mirror():
+    # spiegelbeeld: zwart aan zet slaat de witte dame -> -5 vanuit wit
     assert q(make_agent(), "3rk3/8/8/3Q4/8/8/8/4K3 b - - 0 1") == -5
 
 
-def test_protected_pawn_is_not_taken_white():
-    # stand pat 7; Qxd5 exd5 zou -1 geven, dus wit weigert (stand pat)
-    assert q(make_agent(), "4k3/8/4p3/3p4/8/8/3Q4/4K3 w - - 0 1") == 7
+def test_mirror_positions_give_opposite_values():
+    agent = make_agent()
+    board = chess.Board("4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1")
+    mirrored = board.mirror()
+    assert agent.quiescence_search(mirrored, -INF, INF, 8) == -agent.quiescence_search(
+        board, -INF, INF, 8
+    )
+
+
+def test_protected_pawn_is_not_taken():
+    # Txd5 cxd5 verliest een toren voor een pion: de stand-pat blijft beter
+    assert q(make_agent(), "4k3/8/2p5/3p4/8/8/8/3RK3 w - - 0 1") == 3
 
 
 def test_protected_pawn_is_not_taken_black():
-    # stand pat -7; Qxd4 exd4 zou +1 geven, dus zwart weigert
-    assert q(make_agent(), "4k3/3q4/8/8/3P4/4P3/8/4K3 b - - 0 1") == -7
+    assert q(make_agent(), "3rk3/8/8/3P4/2P5/8/8/4K3 b - - 0 1") == -3
 
 
-def test_capture_that_mates_is_seen():
-    assert q(make_agent(), "r5k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1") >= MATE_SCORE  # Rxa8#
-    assert q(make_agent(), "r3k3/8/8/8/8/8/5PPP/R5K1 b - - 0 1") <= -MATE_SCORE  # Rxa1#
+def test_exchange_sequence_is_followed():
+    # Pxd5 exd5 Dxd5: wit wint uiteindelijk een pion (twee slagen na elkaar)
+    value = q(make_agent(), "4k3/8/4p3/3p4/4P3/8/8/3QK3 w - - 0 1")
+    board = chess.Board("4k3/8/4p3/3p4/4P3/8/8/3QK3 w - - 0 1")
+    assert value == reference_quiescence(board, MaterialUtility(), 8)
 
 
-def test_depth_zero_returns_stand_pat():
-    # er is een slag mogelijk, maar met depth 0 mag er niet meer gezocht worden
+def test_depth_zero_is_stand_pat():
     assert q(make_agent(), "4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1", depth=0) == -4
 
 
-def test_stand_pat_cutoff_white():
-    # stand pat (-4) >= beta (-10): meteen teruggeven, alleen de eigen knoop geteld
+def test_capture_that_mates_is_seen():
+    assert q(make_agent(), "r5k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1") == MATE_SCORE  # Rxa8#
+
+
+def test_checkmated_side_to_move_is_worst():
+    # zwart staat mat: voor wit is dat +MATE_SCORE
+    fen = "R5k1/5ppp/8/8/8/8/8/4K3 b - - 0 1"
+    assert q(make_agent(), fen) == MATE_SCORE
+    # wit staat mat (spiegelbeeld): -MATE_SCORE
+    mirrored = chess.Board(fen).mirror().fen()
+    assert q(make_agent(), mirrored) == -MATE_SCORE
+
+
+# --- venster (alpha-beta) ------------------------------------------------------
+
+def test_beta_cutoff_returns_beta():
+    # stand pat 0 >= beta -1: zoeken stopt en geeft de grens terug
     agent = make_agent()
-    agent.nodes = 0
-    value = q(agent, "4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1", beta=-10)
-    assert value >= -10
-    assert agent.nodes == 1
+    board = chess.Board(chess.STARTING_FEN)
+    assert agent.quiescence_search(board, -INF, -1, 8) == -1
 
 
-def test_stand_pat_cutoff_black():
-    # stand pat (+4) <= alpha (10): meteen teruggeven
+def test_alpha_is_lower_bound():
     agent = make_agent()
-    agent.nodes = 0
-    value = q(agent, "3rk3/8/8/3Q4/8/8/8/4K3 b - - 0 1", alpha=10)
-    assert value <= 10
-    assert agent.nodes == 1
+    board = chess.Board(chess.STARTING_FEN)
+    assert agent.quiescence_search(board, 1, INF, 8) == 1
 
 
-def test_board_is_unchanged_after_quiescence():
-    board = chess.Board(MIDDLE)
+def test_window_perspective_black_to_move():
+    # zelfde stelling met zwart aan zet: het venster blijft vanuit wit gezien
+    agent = make_agent()
+    board = chess.Board("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1")
+    assert agent.quiescence_search(board, -INF, -1, 8) == -1
+    assert agent.quiescence_search(board, 1, INF, 8) == 1
+
+
+def test_board_unchanged_after_quiescence():
+    board = chess.Board("4k3/8/2p5/3p4/8/8/8/3RK3 w - - 0 1")
     fen = board.fen()
-    make_agent().quiescence_search(board, -INF, INF, MAX_QUIESCENCE_DEPTH)
+    make_agent().quiescence_search(board, -INF, INF, 8)
     assert board.fen() == fen
+    assert len(board.move_stack) == 0
 
 
-def test_terminates_in_position_with_many_captures():
-    fen = "r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1 w - - 0 9"
-    agent = make_agent()
-    agent.nodes = 0
-    value = q(agent, fen)
-    assert abs(value) < 100
-    assert agent.nodes < 2000
-
-
-def reference_quiescence(board, util, depth):
-    """Referentie: dezelfde zoektocht zonder alpha-beta."""
-    if board.is_checkmate():
-        return -MATE_SCORE if board.turn == chess.WHITE else MATE_SCORE
-    stand_pat = util.board_value(board)
-    if depth == 0:
-        return stand_pat
-    scores = [stand_pat]
-    for move in list(board.legal_moves):
-        if board.is_capture(move):
-            board.push(move)
-            scores.append(reference_quiescence(board, util, depth - 1))
-            board.pop()
-    return max(scores) if board.turn == chess.WHITE else min(scores)
-
-
-def test_alpha_beta_quiescence_equals_reference():
-    rng = random.Random(11)
-    util = MaterialUtility()
-    agent = make_agent()
-    checked = 0
-    while checked < 15:
+def _random_positions(rng, count):
+    positions = []
+    while len(positions) < count:
         board = chess.Board()
-        for _ in range(rng.randint(6, 24)):
+        for _ in range(rng.randint(6, 40)):
             if board.is_game_over():
                 break
             board.push(rng.choice(list(board.legal_moves)))
-        if board.is_game_over() or board.is_stalemate():
+        if board.is_game_over():
             continue
-        mine = agent.quiescence_search(board, -INF, INF, 4)
-        mine = max(-MATE_SCORE, min(MATE_SCORE, mine))  # de diepte-term bij mat negeren
-        assert mine == reference_quiescence(board, util, 4)
-        checked += 1
+        positions.append(board)
+    return positions
 
 
-# --- ticket 8, TODO 3: de aansluiting op minimax ---
+def test_full_window_equals_reference():
+    rng = random.Random(11)
+    util = MaterialUtility()
+    agent = make_agent()
+    for board in _random_positions(rng, 25):
+        mine = agent.quiescence_search(board.copy(), -INF, INF, 4)
+        assert mine == reference_quiescence(board, util, 4), board.fen()
+
+
+def test_window_gives_clamped_reference():
+    """Fail-hard: met een venster is het resultaat de ware waarde, begrensd
+    tot [alpha, beta]."""
+    rng = random.Random(5)
+    util = MaterialUtility()
+    agent = make_agent()
+    for board in _random_positions(rng, 25):
+        true_value = reference_quiescence(board, util, 4)
+        alpha = rng.randint(-6, 2)
+        beta = alpha + rng.randint(1, 6)
+        mine = agent.quiescence_search(board.copy(), alpha, beta, 4)
+        assert mine == max(alpha, min(beta, true_value)), board.fen()
+
+
+# --- klok ----------------------------------------------------------------------
+
+def test_quiescence_counts_nodes():
+    agent = make_agent()
+    agent.nodes = 0
+    q(agent, "4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1")
+    assert agent.nodes >= 2
+
+
+def test_quiescence_respects_deadline():
+    agent = make_agent()
+    agent.nodes = 63  # de volgende _tick controleert de klok
+    agent._deadline = time.perf_counter() - 1.0
+    with pytest.raises(SearchTimeout):
+        q(agent, "4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1")
+
+
+# --- koppeling met minimax -----------------------------------------------------
 
 def test_quiescence_is_off_by_default():
-    assert ChessAgent(MaterialUtility(), 5.0).use_quiescence is False
+    assert make_agent().use_quiescence is False
 
 
-def test_depth_one_without_quiescence_grabs_protected_pawn():
-    # het horizoneffect: Qxd5?? ziet de terugslag niet
-    board = chess.Board("4k3/8/4p3/3p4/8/8/3Q4/4K3 w - - 0 1")
-    assert make_agent(1, quiescence=False).calculate_move(board) == chess.Move.from_uci("d2d5")
+def test_horizon_effect_without_quiescence():
+    # Dxd5 lijkt een gratis pion op diepte 1, maar cxd5 wint de dame
+    board = chess.Board("4k3/8/2p5/3p4/8/8/8/3QK3 w - - 0 1")
+    bad = chess.Move.from_uci("d1d5")
+    assert make_agent(1, use_quiescence=False).calculate_move(board) == bad
 
 
-def test_depth_one_with_quiescence_does_not_grab_protected_pawn():
-    board = chess.Board("4k3/8/4p3/3p4/8/8/3Q4/4K3 w - - 0 1")
-    assert make_agent(1).calculate_move(board) != chess.Move.from_uci("d2d5")
+def test_quiescence_avoids_horizon_blunder():
+    board = chess.Board("4k3/8/2p5/3p4/8/8/8/3QK3 w - - 0 1")
+    bad = chess.Move.from_uci("d1d5")
+    assert make_agent(1, use_quiescence=True).calculate_move(board) != bad
 
 
-def test_depth_one_with_quiescence_takes_free_queen():
+def test_quiescence_black_avoids_horizon_blunder():
+    board = chess.Board("3qk3/8/8/8/3P4/2P5/8/4K3 b - - 0 1")
+    bad = chess.Move.from_uci("d8d4")
+    assert make_agent(1, use_quiescence=False).calculate_move(board) == bad
+    assert make_agent(1, use_quiescence=True).calculate_move(board) != bad
+
+
+def test_quiescence_still_takes_free_queen():
     board = chess.Board("4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1")
-    assert make_agent(1).calculate_move(board) == chess.Move.from_uci("d1d5")
+    move = make_agent(1, use_quiescence=True).calculate_move(board)
+    assert move == chess.Move.from_uci("d1d5")
 
 
-def test_still_finds_mate_in_one_with_quiescence():
-    board = chess.Board("6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1")
-    assert make_agent(2).calculate_move(board) == chess.Move.from_uci("a1a8")
+def test_quiescence_agent_plays_legal_moves_and_keeps_board():
+    rng = random.Random(3)
+    agent = make_agent(2, seed=1, use_quiescence=True)
+    for board in _random_positions(rng, 5):
+        fen = board.fen()
+        move = agent.calculate_move(board)
+        assert move in board.legal_moves
+        assert board.fen() == fen
 
 
-def test_no_captures_on_horizon_gives_same_score():
-    # zonder slagen op de horizon mag quiescence de score niet veranderen
-    board = chess.Board()
-    a = make_agent(2, quiescence=True, seed=1)
-    b = make_agent(2, quiescence=False, seed=1)
-    assert a.minimax(board, 2, -INF, INF) == b.minimax(board, 2, -INF, INF)
-
-
-def test_timed_search_with_quiescence_respects_the_clock():
-    board = chess.Board(MIDDLE)
-    agent = make_agent(8, seed=1, timed=True)
-    start = time.perf_counter()
-    move = agent.calculate_move(board, {"movetime": 300})
-    assert time.perf_counter() - start < 1.0
-    assert move in board.legal_moves
-    assert agent.last_depth >= 1
+def test_quiescence_depth_constant_is_sane():
+    assert 1 <= MAX_QUIESCENCE_DEPTH <= 16

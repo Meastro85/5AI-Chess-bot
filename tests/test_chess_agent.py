@@ -5,6 +5,7 @@ import chess
 import pytest
 
 from fiveaichess.agents.chess_agent import MAX_DEPTH, ChessAgent
+from fiveaichess.heuristics import config as cfg
 from fiveaichess.utilities.material_utility import MaterialUtility
 
 
@@ -127,7 +128,7 @@ def test_pawn_takes_queen_before_queen_takes_queen():
 
 def test_bigger_victim_first():
     # Nf3 kan de dame op e5 of de pion op d4 slaan: dame eerst
-    board = chess.Board("4k3/8/8/4q3/3p4/5N2/8/4K3 w - - 0 1")
+    board = chess.Board("4k3/8/8/4q3/3p4/5N2/8/6K1 w - - 0 1")
     assert make_agent()._ordered_moves(board)[0] == chess.Move.from_uci("f3e5")
 
 
@@ -238,8 +239,8 @@ def test_budget_from_clock_white_and_black():
     black = chess.Board()
     black.push_san("e4")
     clock = {"wtime": 60_000, "btime": 30_000, "winc": 1000}
-    assert agent._time_budget(white, clock) == pytest.approx(60 / 30 + 0.8)
-    assert agent._time_budget(black, clock) == pytest.approx(30 / 30)  # btime, binc 0
+    assert agent._time_budget(white, clock) == pytest.approx((60 / 30 + 0.8) * cfg.TIME_FACTOR_MG)
+    assert agent._time_budget(black, clock) == pytest.approx(30 / 30 * cfg.TIME_FACTOR_MG)  # btime, binc 0
 
 
 def test_budget_without_clock_and_with_almost_no_time():
@@ -304,3 +305,15 @@ def test_go_depth_in_timed_mode_is_fixed_depth():
     agent.calculate_move(chess.Board(), {"depth": 1})
     assert agent.nodes == 20
     assert agent.last_depth == 1
+
+
+def test_uci_engine_script_plays_the_opening_profile():
+    """De engine die En Croissant start, gebruikt de openingsprofielen en niet een willekeurige zet."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    for _ in range(3):
+        out = subprocess.run([sys.executable, "-m", "fiveaichess.engines.example_engine"], cwd=root, timeout=60,
+                             input="uci\nposition startpos\ngo movetime 100\nquit\n", capture_output=True, text=True).stdout
+        assert "bestmove c2c4" in out or "bestmove e2e4" in out, out

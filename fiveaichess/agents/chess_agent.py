@@ -5,11 +5,15 @@ import chess
 from chess import Board, Move
 
 from fiveaichess.agents.agent import Agent
+from fiveaichess.heuristics import config as heuristics_config
+from fiveaichess.heuristics.endgame import phase_value
+from fiveaichess.heuristics.opening import is_opening, ply, rank_moves
+from fiveaichess.utilities.material_utility import MaterialUtility
 from fiveaichess.utilities.utility import Utility
 
 MATE_SCORE = 10_000  # veel groter dan elke materiaalwaarde
 DEFAULT_DEPTH = 2
-MIN_DEPTH, MAX_DEPTH = 1, 8
+MIN_DEPTH, MAX_DEPTH = 1, 30  # met de klok bepaalt de tijd de diepte; 30 is alleen een bovengrens
 MAX_QUIESCENCE_DEPTH = 8 # diepte van de quiescence search
 SAFETY_MARGIN = 0.05  # seconden die we niet opmaken
 MIN_BUDGET = 0.05  # minimale denktijd per zet (seconden)
@@ -52,6 +56,7 @@ class ChessAgent(Agent):
         seed: int | None = None,
         timed: bool = False,
         use_quiescence: bool = False,
+        use_opening: bool = False,
     ):
         super().__init__(utility, time_limit_move)
         self.depth = self._clamp_depth(depth)
@@ -70,15 +75,22 @@ class ChessAgent(Agent):
             },
         }
         self.use_quiescence = use_quiescence
+        self.use_opening = use_opening  # openingsheuristic (ticket 9)
 
     # ------------------------------------------------------------------ root
     def calculate_move(self, board: Board, constraints: dict[str, int] = {}) -> Move:
         if not any(board.legal_moves):
             raise ValueError("Cannot calculate a move when the board has no legal moves")
 
+        # De zettenlijst (move_stack) is nodig om de opening te vergrendelen; die
+        # gaat verloren in de kopie hieronder, dus de opening wordt eerst beoordeeld.
+        if self.use_opening and is_opening(board):
+            self.nodes = 0
+            return self._opening_move(board.copy())
+
         # We werken op een kopie: een time-out midden in de zoekboom mag het
         # bord van de aanroeper nooit in een tussentoestand achterlaten.
-        board = board.copy(stack=False)
+        board = board.copy()  # met zetgeschiedenis: het eindspel herkent herhaalde stellingen
         self.nodes = 0
 
         if "depth" in constraints:  # 'go depth N': vaste diepte, geen klok
@@ -104,10 +116,12 @@ class ChessAgent(Agent):
 
         best_move: Move | None = None
         self.last_depth = 0
+        t_prev: float | None = None  # duur van de vorige diepte
 
         for depth in range(1, max_depth + 1):
             # Diepte 1 moet altijd klaarkomen, zodat er altijd een zet is.
             self._deadline = deadline if depth > 1 else None
+            t0 = time.perf_counter()
             try:
                 move, score = self._search_root(board, depth, first_move=best_move)
             except SearchTimeout:
@@ -120,8 +134,10 @@ class ChessAgent(Agent):
 
             if abs(score) >= MATE_SCORE:
                 break  # gedwongen mat gevonden, dieper zoeken verandert niets
-            if budget is not None and time.perf_counter() - start > budget * 0.5:
-                break  # een volgende diepte kost een veelvoud: zou toch afbreken
+            t = time.perf_counter() - t0
+            if deadline is not None and not self._next_depth_fits(t, t_prev, deadline - time.perf_counter()):
+                break  # de volgende diepte zou naar schatting toch afbreken
+            t_prev = t
 
         return best_move
 
@@ -174,7 +190,7 @@ class ChessAgent(Agent):
             return beta
         alpha = max(alpha, stand_pat)
 
-        moves = self._capture_moves(board)            
+        moves = self._capture_moves(board)
 
         if depth == 0:
             return alpha
@@ -196,6 +212,39 @@ class ChessAgent(Agent):
         else:
             return -self._quiescence(board, -beta, -alpha, depth)
 
+    # -------------------------------------------------------------- opening
+    def _safe_moves(self, board: Board) -> set[Move]:
+        """Zetten die na 2 plies (met quiescence) niet meer dan SAFETY_MARGIN
+        pion kosten dan de beste zet. Geen opstellingsbonus mag een stuk weggeven."""
+        sign = 1 if board.turn == chess.WHITE else -1
+        # veiligheid = alleen materiaal, ook als de zoeker een positionele evaluatie gebruikt
+        utility, self.utility = self.utility, MaterialUtility()
+        quiescence, self.use_quiescence = self.use_quiescence, True
+        try:
+            values = {}
+            for move in list(board.legal_moves):
+                board.push(move)
+                values[move] = sign * self.minimax(board, 1, float("-inf"), float("inf"))
+                board.pop()
+        finally:
+            self.use_quiescence = quiescence
+            self.utility = utility
+        best = max(values.values())
+        return {m for m, v in values.items() if v >= best - heuristics_config.SAFETY_MARGIN}
+
+    def _opening_move(self, board: Board) -> Move:
+        """Beste veilige zet volgens de heuristic; bij (bijna) gelijke score willekeurig."""
+        safe = self._safe_moves(board)
+        # zet 1 als wit: kies willekeurig een profiel uit de repertoire; daarna beslist het bord
+        first = None
+        if ply(board) == 0:
+            first = (self.rng.choice(heuristics_config.WHITE_PROFILES),)
+        elif ply(board) == 1 and board.piece_at(chess.E4):  # zwart tegen 1.e4
+            first = (self.rng.choice(heuristics_config.BLACK_VS_E4),)
+        ranked = [(m, s) for m, s in rank_moves(board, first) if m in safe]
+        best = ranked[0][1]
+        return self.rng.choice([m for m, s in ranked if s >= best - heuristics_config.EQUAL_TOLERANCE])
+
     # ----------------------------------------------------------------- time
     def _time_budget(self, board: Board, constraints: dict[str, int]) -> float:
         """Denktijd (seconden) voor deze zet. `time_limit_move` is het maximum."""
@@ -211,10 +260,27 @@ class ChessAgent(Agent):
             remaining = remaining_ms / 1000
             increment = constraints.get("winc" if white else "binc", 0) / 1000
             moves_to_go = constraints.get("movestogo") or 30
-            budget = remaining / moves_to_go + 0.8 * increment
+            budget = (remaining / moves_to_go + 0.8 * increment) * self._time_factor(board)
             budget = min(budget, 0.9 * remaining)
 
         return max(MIN_BUDGET, min(budget, cap))
+
+    @staticmethod
+    def _time_factor(board: Board) -> float:
+        """Tijdsfactor per fase (ticket 6, uitbreiding): middenspel MG, eindspel EG,
+        ertussen lineair, net als de evaluatie-blend in evaluate_game."""
+        cfg = heuristics_config
+        p = (cfg.EG_BLEND_FROM - phase_value(board)) / (cfg.EG_BLEND_FROM - cfg.EG_BLEND_TO)
+        p = min(1.0, max(0.0, p))
+        return cfg.TIME_FACTOR_MG + (cfg.TIME_FACTOR_EG - cfg.TIME_FACTOR_MG) * p
+
+    @staticmethod
+    def _next_depth_fits(t: float, t_prev: float | None, rest: float) -> bool:
+        """Past de volgende diepte in de resterende tijd? Schat t * b, met b = t / t_prev (2 tot 8)."""
+        if t_prev is None:  # shortcut: na diepte 1 is er geen verhouding; diepte 2 is goedkoop
+            return rest > 0
+        b = min(8.0, max(2.0, t / max(t_prev, 1e-6)))
+        return t * b < rest
 
     def _tick(self) -> None:
         """Tel een knoop en controleer de klok. (gegeven)"""

@@ -1,0 +1,131 @@
+"""Middenspel-evaluatie (ticket 10): materiaal, koningsveiligheid, mobiliteit en pionstructuur.
+
+Spec: docs/specs/middle/02_middenspel_heuristiek.md. De functie beschrijft wat een goede
+stelling is; de zoeker kiest de zet. Per kleur telt `features` aantallen (of cp), en
+`config.MG_WEIGHTS` geeft het gewicht per kenmerk: dat zijn de getallen die later bijgesteld worden.
+"""
+import chess
+from chess import Board
+
+from fiveaichess.heuristics import config as cfg
+
+W, B = chess.WHITE, chess.BLACK
+NON_PAWN = (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN)
+
+
+def _rel_rank(square: int, color: bool) -> int:
+    rank = chess.square_rank(square)
+    return rank if color == W else 7 - rank
+
+
+def _central(square: int) -> int:
+    """0 in de hoek tot 6 in het midden van het bord."""
+    f, r = chess.square_file(square), chess.square_rank(square)
+    return min(f, 7 - f) + min(r, 7 - r)
+
+
+def _pawn_attacks(board: Board, color: bool) -> int:
+    mask = 0
+    for sq in board.pieces(chess.PAWN, color):
+        mask |= board.attacks_mask(sq)
+    return mask
+
+
+def _king_features(board: Board, color: bool) -> dict[str, float]:
+    f = dict.fromkeys(cfg.MG_KING_KEYS, 0.0)
+    king = board.king(color)
+    if king is None:
+        return f
+    own_pawns = board.pieces(chess.PAWN, color)
+    kf, kr = chess.square_file(king), chess.square_rank(king)
+    step = 1 if color == W else -1
+    wing = kf <= 2 or kf >= 5  # alleen een gerokeerde koning heeft een schild
+    for x in (x for x in (kf - 1, kf, kf + 1) if 0 <= x <= 7):
+        front = [chess.square(x, kr + step * d) for d in (1, 2) if 0 <= kr + step * d <= 7]
+        has_shield = any(sq in own_pawns for sq in front)
+        if wing:
+            f["shield"] += has_shield
+            f["shield_missing"] += not has_shield
+        f["king_open_file"] += not (board.pawns & chess.BB_FILES[x] & board.occupied_co[color])
+    zone = board.attacks_mask(king) | chess.BB_SQUARES[king]
+    zone |= ((zone << 8) if color == W else (zone >> 8)) & chess.BB_ALL  # één rij vooruit
+    count = weight = 0
+    for pt, w in cfg.MG_ATTACKER_WEIGHT.items():
+        for sq in board.pieces(pt, not color):
+            if board.attacks_mask(sq) & zone:
+                count, weight = count + 1, weight + w
+    f["king_attack"] = cfg.MG_KING_ATTACK_TABLE[min(weight, 6)] if count >= 2 else 0  # minstens twee aanvallers
+    f["king_defenders"] = chess.popcount(zone & board.occupied_co[color] & ~board.pawns & ~board.kings)
+    d_or_e_open = not board.pawns & chess.BB_FILES[3] or not board.pawns & chess.BB_FILES[4]
+    f["king_center"] = float(kf in (3, 4) and not board.has_castling_rights(color) and d_or_e_open)
+    return f
+
+
+def _pieces_features(board: Board, color: bool) -> dict[str, float]:
+    f = dict.fromkeys(("material", "bishop_pair", "pst", "mob_knight", "mob_bishop", "mob_rook", "mob_queen",
+                       "bad_rook", "bad_knight", "bad_bishop"), 0.0)
+    free = ~board.occupied_co[color] & ~_pawn_attacks(board, not color) & chess.BB_ALL
+    for pt, value in cfg.MG_VALUES.items():
+        f["material"] += value * len(board.pieces(pt, color))
+    f["bishop_pair"] = float(len(board.pieces(chess.BISHOP, color)) >= 2)
+    corners = (chess.A1, chess.H1) if color == W else (chess.A8, chess.H8)
+    for pt in cfg.MG_MOBILITY_BASE:
+        for sq in board.pieces(pt, color):
+            n = chess.popcount(board.attacks_mask(sq) & free)
+            f[f"mob_{chess.piece_name(pt)}"] += n - cfg.MG_MOBILITY_BASE[pt]
+            if pt in cfg.MG_PST:
+                f["pst"] += cfg.MG_PST[pt] * (_central(sq) - 3)
+            if pt == chess.KNIGHT and chess.square_file(sq) in (0, 7):
+                f["bad_knight"] += 1
+            elif pt == chess.BISHOP and n <= 1:  # shortcut: "opgesloten" = hooguit één veilig veld; upgrade bij ticket 13
+                f["bad_bishop"] += 1
+            elif pt == chess.ROOK and sq in corners and board.pawns & chess.BB_FILES[chess.square_file(sq)]:
+                f["bad_rook"] += 1
+    return f
+
+
+def _pawn_features(board: Board, color: bool) -> dict[str, float]:
+    f = dict.fromkeys(("doubled", "isolated", "isolated_queenside", "backward", "passed", "chain"), 0.0)
+    own = board.pieces(chess.PAWN, color)
+    opp = board.pieces(chess.PAWN, not color)
+    enemy_attacks = _pawn_attacks(board, not color)
+    per_file = [chess.popcount(int(own) & chess.BB_FILES[x]) for x in range(8)]
+    f["doubled"] = sum(max(0, c - 1) for c in per_file)
+    step = 8 if color == W else -8
+    for sq in own:
+        x, r = chess.square_file(sq), _rel_rank(sq, color)
+        neighbours = [a for a in (x - 1, x + 1) if 0 <= a <= 7]
+        if not any(per_file[a] for a in neighbours):
+            f["isolated_queenside" if x <= 3 else "isolated"] += 1
+        else:
+            stop = sq + step
+            supported = any(_rel_rank(p, color) <= r and chess.square_file(p) in neighbours for p in own)
+            if 0 <= stop <= 63 and chess.BB_SQUARES[stop] & enemy_attacks and not supported:
+                f["backward"] += 1
+        protected = bool(board.attackers_mask(color, sq) & int(own))
+        f["chain"] += protected
+        blocked = any(abs(chess.square_file(p) - x) <= 1 and _rel_rank(p, color) > r for p in opp)
+        if not blocked and r in cfg.MG_PASSED:
+            f["passed"] += cfg.MG_PASSED[r] * (cfg.MG_PASSED_PROTECTED if protected else 1.0)
+    return f
+
+
+def features(board: Board, color: bool) -> dict[str, float]:
+    return {**_pieces_features(board, color), **_pawn_features(board, color), **_king_features(board, color)}
+
+
+def _score(board: Board, color: bool, king_scale: float) -> float:
+    return sum(
+        cfg.MG_WEIGHTS[k] * v * (king_scale if k in cfg.MG_KING_KEYS else 1.0)
+        for k, v in features(board, color).items()
+    )
+
+
+def evaluate_middlegame(board: Board) -> float:
+    """Waarde in centipion vanuit de speler aan zet."""
+    # shortcut: geen vloeiende overgang naar het eindspel (spec punt 4); de koningsveiligheid
+    # neemt alleen af als het niet-pionmateriaal wegvalt. Upgrade bij ticket 11.
+    non_pawn = sum(cfg.MG_VALUES[pt] * len(board.pieces(pt, c)) for pt in NON_PAWN for c in (W, B))
+    scale = min(1.0, non_pawn / cfg.MG_KING_SAFETY_FULL_AT)
+    me, opp = board.turn, not board.turn
+    return _score(board, me, scale) - _score(board, opp, scale) + cfg.MG_TEMPO
