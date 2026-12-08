@@ -114,11 +114,23 @@ def features(board: Board, color: bool) -> dict[str, float]:
     return {**_pieces_features(board, color), **_pawn_features(board, color), **_king_features(board, color)}
 
 
-def _score(board: Board, color: bool, king_scale: float) -> float:
-    return sum(
-        cfg.MG_WEIGHTS[k] * v * (king_scale if k in cfg.MG_KING_KEYS else 1.0)
-        for k, v in features(board, color).items()
-    )
+def _weighted(f: dict[str, float], king_scale: float) -> float:
+    return sum(cfg.MG_WEIGHTS[k] * v * (king_scale if k in cfg.MG_KING_KEYS else 1.0) for k, v in f.items())
+
+
+def _correction(mine: dict[str, float], theirs: dict[str, float], king_scale: float) -> float:
+    """MLP-correctie van ticket 13 fase 2a, vanuit de speler aan zet (de MLP is oneven, dus dit is de juiste kant op).
+
+    (g(f) - g(-f)) / 2 met g = uitvoer . relu(rij . f + bias): de rij.f is voor -f gewoon -z, de uitvoerbias valt weg.
+    """
+    x = [(mine[k] - theirs[k]) * (king_scale if k in cfg.MG_KING_KEYS else 1.0) for k in cfg.MG_WEIGHTS]
+    x.append(1.0)  # tempo: de speler aan zet
+    rows, bias, out = cfg.MG_CORRECTION
+    total = 0.0
+    for row, b, o in zip(rows, bias, out):
+        z = sum(w * v for w, v in zip(row, x))
+        total += o * (max(0.0, z + b) - max(0.0, b - z))
+    return total / 2
 
 
 def evaluate_middlegame(board: Board) -> float:
@@ -128,4 +140,9 @@ def evaluate_middlegame(board: Board) -> float:
     non_pawn = sum(cfg.MG_VALUES[pt] * len(board.pieces(pt, c)) for pt in NON_PAWN for c in (W, B))
     scale = min(1.0, non_pawn / cfg.MG_KING_SAFETY_FULL_AT)
     me, opp = board.turn, not board.turn
-    return _score(board, me, scale) - _score(board, opp, scale) + cfg.MG_TEMPO
+    mine, theirs = features(board, me), features(board, opp)
+    value = _weighted(mine, scale) - _weighted(theirs, scale) + cfg.MG_TEMPO
+    if cfg.MG_CNN_EVAL and cfg.MG_CNN:  # het cnn vervangt dan de mlp: beide zijn een correctie op dezelfde lijn
+        correction = cfg.MG_CNN.predict_correction(board)  # vanuit wit
+        return value + (correction if me == W else -correction)
+    return value + _correction(mine, theirs, scale) if cfg.MG_CORRECTION else value

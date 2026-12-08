@@ -260,19 +260,34 @@ class ChessAgent(Agent):
             remaining = remaining_ms / 1000
             increment = constraints.get("winc" if white else "binc", 0) / 1000
             moves_to_go = constraints.get("movestogo") or 30
-            budget = (remaining / moves_to_go + 0.8 * increment) * self._time_factor(board)
+            budget = (remaining / moves_to_go + 0.8 * increment) * self._time_factor(board) * self._complexity_factor(board)
             budget = min(budget, 0.9 * remaining)
 
         return max(MIN_BUDGET, min(budget, cap))
 
     @staticmethod
-    def _time_factor(board: Board) -> float:
-        """Tijdsfactor per fase (ticket 6, uitbreiding): middenspel MG, eindspel EG,
-        ertussen lineair, net als de evaluatie-blend in evaluate_game."""
+    def _endgame_share(board: Board) -> float:
+        """0 in het middenspel tot 1 in het eindspel, lineair ertussen (zoals de evaluatie-blend in evaluate_game)."""
         cfg = heuristics_config
         p = (cfg.EG_BLEND_FROM - phase_value(board)) / (cfg.EG_BLEND_FROM - cfg.EG_BLEND_TO)
-        p = min(1.0, max(0.0, p))
-        return cfg.TIME_FACTOR_MG + (cfg.TIME_FACTOR_EG - cfg.TIME_FACTOR_MG) * p
+        return min(1.0, max(0.0, p))
+
+    @staticmethod
+    def _time_factor(board: Board) -> float:
+        """Tijdsfactor per fase (ticket 6, uitbreiding): middenspel MG, eindspel EG, ertussen lineair."""
+        cfg = heuristics_config
+        return cfg.TIME_FACTOR_MG + (cfg.TIME_FACTOR_EG - cfg.TIME_FACTOR_MG) * ChessAgent._endgame_share(board)
+
+    @staticmethod
+    def _complexity_factor(board: Board) -> float:
+        """Tijdsfactor uit de diepteschatting van het cnn (ticket 13 fase 2b): een scherpe stelling krijgt meer tijd, een
+        rustige minder (grenzen COMPLEXITY_MIN en COMPLEXITY_MAX). Alleen in het middenspel waarop het cnn getraind is
+        (ertussen vloeiend uitgefaseerd); zonder cnn 1. Het budget blijft daarna begrensd door de klok."""
+        cfg = heuristics_config
+        if cfg.MG_CNN is None:
+            return 1.0
+        c = min(cfg.COMPLEXITY_MAX, max(cfg.COMPLEXITY_MIN, cfg.MG_CNN.predict_depth(board) / cfg.MG_CNN.median))
+        return 1.0 + (1.0 - ChessAgent._endgame_share(board)) * (c - 1.0)
 
     @staticmethod
     def _next_depth_fits(t: float, t_prev: float | None, rest: float) -> bool:

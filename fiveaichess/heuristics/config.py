@@ -5,10 +5,13 @@ het netwerk (ticket 13). Niets in de code mag een gewicht hardcoden.
 """
 import json
 import os
+import sys
 from pathlib import Path
 from types import MappingProxyType
 
 import chess
+
+from fiveaichess.heuristics.gewichten_json import read_model
 
 # --- einde van de openingsfase (spec 2)
 MAX_PLY = 24  # trigger A: harde grens (zet 12), vangnet
@@ -150,6 +153,12 @@ MG_WEIGHTS = MappingProxyType(MG_WEIGHTS)  # alleen-lezen: de gewichten verander
 
 
 MG_DEFAULT = (MG_WEIGHTS, MG_TEMPO)  # v0, voor "geen"
+MG_CORRECTION = None       # (rijen, bias, uit) van de MLP-correctie van ticket 13 fase 2a, of None (geen correctie)
+MG_CORRECTION_FILE = None
+MG_CNN = None              # CnnNet van ticket 13 fase 2b (alleen de diepte-uitvoer), of None
+MG_CNN_FILE = None
+MG_CNN_EVAL = os.getenv("FIVEAICHESS_MG_CNN_EVAL") == "1"  # cnn ook als evaluatie in elk blad (traag: ~2 ms per stelling)
+COMPLEXITY_MIN, COMPLEXITY_MAX = 0.5, 2.0  # grenzen van de tijdsfactor uit de diepteschatting (te kalibreren met play_match)
 ACTIEF_POINTER = Path(__file__).resolve().parents[2] / "data" / "gewichten" / "actief.json"
 
 
@@ -161,7 +170,10 @@ def load_mg_weights(path) -> None:
         MG_WEIGHTS, MG_TEMPO = MG_DEFAULT
         MG_WEIGHTS_FILE = None
         return
-    weights = json.loads(Path(path).read_text(encoding="utf-8"))["gewichten"]
+    data = _read_json(path)
+    if "gewichten" not in data or data.get("model", "lineair") != "lineair":  # bv. een correctiebestand
+        raise ValueError(f"{path}: geen lineair gewichtenbestand; verwijs naar een mg_lineair_v<n>.json")
+    weights = data["gewichten"]
     if set(weights) != set(MG_WEIGHTS) | {"tempo"}:
         raise ValueError(f"{path}: de gewichten moeten precies de kenmerken van MG_WEIGHTS plus 'tempo' zijn")
     MG_TEMPO = weights["tempo"]
@@ -169,10 +181,128 @@ def load_mg_weights(path) -> None:
     MG_WEIGHTS_FILE = str(path)
 
 
+def _read_json(path) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _pointer_name(pointer: dict, *keys) -> str | None:
+    """De naam onder de eerste sleutel die er is: de nieuwe (`lineair`, `mlp`) en daarna de oude (`mg`, `correctie`)."""
+    return next((pointer[k] for k in keys if pointer.get(k)), None)
+
+
 def set_active_mg_weights(path) -> None:
-    """Schrijf actief.json naast het gewichtenbestand: de bot laadt dat bestand voortaan standaard."""
+    """Schrijf actief.json naast het gewichtenbestand: de bot laadt dat bestand voortaan standaard.
+    Een eerder gekoppelde mlp of cnn wordt losgelaten: die hoort bij de vorige lineaire lijn."""
     path = Path(path)
-    (path.parent / "actief.json").write_text(json.dumps({"mg": path.name}), encoding="utf-8")
+    (path.parent / "actief.json").write_text(json.dumps({"lineair": path.name}), encoding="utf-8")
+
+
+def load_mg_correction(path) -> None:
+    """Laad een mg_mlp_v<n>.json (ticket 14; ook het oude mg_correctie_2a_v<n>.json); "geen" zet de correctie uit.
+
+    De correctie is getraind op één lineaire lijn: wijkt die af van MG_WEIGHTS en MG_TEMPO, dan klopt de som niet meer.
+    """
+    global MG_CORRECTION, MG_CORRECTION_FILE
+    if path == "geen":
+        MG_CORRECTION, MG_CORRECTION_FILE = None, None
+        return
+    data = read_model(path)
+    if data["model"] != "mlp":
+        raise ValueError(f"{path}: geen mlp-correctie (model is '{data['model']}'); verwijs naar een mg_mlp_v<n>.json")
+    _check_line(path, data)
+    scale = data["scale"]  # de MLP rekent op kenmerk/scale: die deling zit hier al in de rijen
+    layer1, layer2 = data["lagen"]
+    rows = tuple(tuple(w / s for w, s in zip(row, scale)) for row in layer1["gewicht"])
+    MG_CORRECTION = (rows, tuple(layer1["bias"]), tuple(layer2["gewicht"][0]))
+    MG_CORRECTION_FILE = str(path)
+
+
+def _check_line(path, data: dict) -> None:
+    """Een mlp of cnn is getraind op één lineaire lijn: wijkt die af van MG_WEIGHTS en MG_TEMPO, dan klopt de som niet meer."""
+    names = list(MG_WEIGHTS) + ["tempo"]
+    if data["kenmerken"] != names:
+        raise ValueError(f"{path}: de kenmerken komen niet overeen met MG_WEIGHTS plus 'tempo'")
+    current = {**MG_WEIGHTS, "tempo": MG_TEMPO}
+    off = {k: (v, current[k]) for k, v in data["gewichten"].items() if abs(v - current[k]) > 0.01}
+    if off:
+        raise ValueError(f"{path}: getraind op andere lineaire gewichten dan de bot nu gebruikt (verschil bij {sorted(off)}); "
+                         "gebruik --mg-gewichten met het bestand waarmee het is getraind")
+
+
+def load_mg_cnn(path) -> None:
+    """Laad een mg_cnn_v<n>.json (ticket 13 fase 2b): de bot schat er de diepte van de wortelstelling mee. "geen" zet het uit.
+    Vereist numpy."""
+    global MG_CNN, MG_CNN_FILE
+    if path == "geen":
+        MG_CNN, MG_CNN_FILE = None, None
+        return
+    data = read_model(path)
+    if data["model"] != "cnn":
+        raise ValueError(f"{path}: geen cnn (model is '{data['model']}'); verwijs naar een mg_cnn_v<n>.json")
+    if not data["meta"].get("diepte_mediaan"):
+        raise ValueError(f"{path}: geen diepte_mediaan in meta: dit cnn is zonder diepte-labels getraind en kan de tijd niet sturen")
+    _check_line(path, data)
+    from fiveaichess.heuristics.netwerk import CnnNet  # numpy pas hier nodig
+    MG_CNN, MG_CNN_FILE = CnnNet(data), str(path)
+
+
+def set_active_mg_cnn(path) -> None:
+    """Zet het cnn in actief.json naast de actieve gewichten (zelfde controle als bij de mlp); een bestaande mlp blijft."""
+    path = Path(path)
+    pointer = path.parent / "actief.json"
+    pointer_data = _read_json(pointer) if pointer.is_file() else {}
+    name = _pointer_name(pointer_data, "lineair", "mg")
+    if not name:
+        raise ValueError("zet eerst gewichten actief: het cnn hoort bij die lineaire lijn")
+    weights, line = read_model(path.parent / name)["gewichten"], read_model(path)["gewichten"]
+    if any(abs(line[k] - weights[k]) > 0.01 for k in weights):
+        raise ValueError(f"{path.name} is getraind op andere lineaire gewichten dan {name} (de actieve)")
+    pointer.write_text(json.dumps({"lineair": name, **({"mlp": m} if (m := _pointer_name(pointer_data, "mlp", "correctie")) else {}),
+                                   "cnn": path.name}), encoding="utf-8")
+
+
+def cnn_file_to_load(pointer=ACTIEF_POINTER) -> str | None:
+    """Welk cnn geldt: omgevingsvariabele ("geen" = geen), dan actief.json; niet bij eigen gewichten (zie correction_file_to_load)."""
+    env = os.getenv("FIVEAICHESS_MG_CNN")
+    if env:
+        return None if env == "geen" else env
+    pointer = Path(pointer)
+    if os.getenv("FIVEAICHESS_MG_WEIGHTS") or not pointer.is_file():
+        return None
+    name = _pointer_name(_read_json(pointer), "cnn")
+    return str(pointer.parent / name) if name else None
+
+
+def set_active_mg_correction(path) -> None:
+    """Zet de correctie in actief.json naast de gewichten die er al actief zijn (die moeten bij de correctie passen)."""
+    path = Path(path)
+    pointer = path.parent / "actief.json"
+    name = _pointer_name(_read_json(pointer), "lineair", "mg") if pointer.is_file() else None
+    if not name:
+        raise ValueError("zet eerst gewichten actief (--actief bij fase 1): de correctie hoort bij die lineaire lijn")
+    weights = read_model(path.parent / name)["gewichten"]
+    lineair = read_model(path)["gewichten"]
+    if any(abs(lineair[k] - weights[k]) > 0.01 for k in weights):
+        raise ValueError(f"{path.name} is getraind op andere lineaire gewichten dan {name} (de actieve)")
+    pointer_data = _read_json(pointer)
+    pointer.write_text(json.dumps({"lineair": name, "mlp": path.name, **({"cnn": pointer_data["cnn"]} if "cnn" in pointer_data else {})}),
+                       encoding="utf-8")
+
+
+def correction_file_to_load(pointer=ACTIEF_POINTER) -> str | None:
+    """Welke correctie geldt: omgevingsvariabele ("geen" = geen), dan actief.json, dan geen.
+
+    Wie met een eigen gewichtenbestand speelt (variabele of --mg-gewichten), krijgt de correctie van actief.json niet:
+    die hoort bij de gewichten uit actief.json.
+    """
+    env = os.getenv("FIVEAICHESS_MG_CORRECTIE")
+    if env:
+        return None if env == "geen" else env
+    pointer = Path(pointer)
+    if os.getenv("FIVEAICHESS_MG_WEIGHTS") or not pointer.is_file():
+        return None
+    name = _pointer_name(_read_json(pointer), "mlp", "correctie")
+    return str(pointer.parent / name) if name else None
 
 
 def weights_file_to_load(pointer=ACTIEF_POINTER) -> str | None:
@@ -184,15 +314,29 @@ def weights_file_to_load(pointer=ACTIEF_POINTER) -> str | None:
     if not pointer.is_file():
         return None
     try:
-        return str(pointer.parent / json.loads(pointer.read_text(encoding="utf-8"))["mg"])
-    except (KeyError, TypeError, ValueError) as e:
-        raise ValueError(f'{pointer}: verwacht {{"mg": "mg_weights_v<n>.json"}}') from e
+        return str(pointer.parent / _pointer_name(_read_json(pointer), "lineair", "mg"))
+    except (AttributeError, TypeError, ValueError) as e:
+        raise ValueError(f'{pointer}: verwacht {{"lineair": "mg_lineair_v<n>.json"}}') from e
 
 
 # zonder bestand gelden de beginwaarden hierboven (v0); de variabele zorgt dat ook workers van play_match het bestand laden
 MG_WEIGHTS_FILE = weights_file_to_load()
 if MG_WEIGHTS_FILE:
     load_mg_weights(MG_WEIGHTS_FILE)
+# een mlp of cnn die niet bij de lineaire lijn past, mag de bot niet laten crashen (En Croissant ziet dan "disconnected"):
+# waarschuwen en zonder spelen; play_match kan het daarna nog met --mg-gewichten, --mg-correctie of --mg-cnn rechtzetten
+if correction_file_to_load():
+    try:
+        load_mg_correction(correction_file_to_load())
+    except ValueError as e:
+        print(f"waarschuwing: mlp-correctie niet geladen: {e}", file=sys.stderr)
+if cnn_file_to_load():
+    try:
+        load_mg_cnn(cnn_file_to_load())
+    except ImportError:  # geen numpy: de bot speelt gewoon zonder cnn (zonder diepteschatting)
+        print("waarschuwing: numpy ontbreekt, het cnn wordt niet gebruikt (pip install numpy)", file=sys.stderr)
+    except ValueError as e:
+        print(f"waarschuwing: cnn niet geladen: {e}", file=sys.stderr)
 
 
 # --- eindspel-evaluatie (ticket 11, spec end_game/01 en 02): beginwaarden in centipion

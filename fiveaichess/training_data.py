@@ -59,16 +59,61 @@ def _bits(fens: list[str]):
     return x
 
 
-def _diff_rows(x, start: int, stop: int):
-    """Aantal velden waarin de stellingen start..stop verschillen van alle stellingen (12 x 64 bits)."""
-    count = x.sum(axis=1)
-    return count[start:stop, None] + count[None, :] - 2 * (x[start:stop] @ x.T)
+def _close_pairs(x, max_diff: int, label: str | None = None):
+    """Alle paren (i, j) die op hooguit `max_diff` bits verschillen, per pakket als twee arrays (dubbels mogelijk).
 
-
-def group_positions(fens: list[str], max_diff: int = 4, block: int = 500) -> list[int]:
-    """Pseudo-partijen: stellingen die hooguit `max_diff` velden verschillen komen in dezelfde groep (union-find).
-    shortcut: kwadratisch in het aantal stellingen (~1 min voor 30 000); bij veel meer data een index per pionstructuur."""
+    Exact via het duivenhokprincipe: de 64 velden zitten in `max_diff + 2` banden. Twee borden die op hooguit
+    `max_diff` velden verschillen, zijn in minstens twee banden helemaal gelijk. Per paar banden komen borden met
+    dezelfde stukken op die velden in één emmer, en alleen binnen een emmer wordt vergeleken. Een botsing van de
+    hash voegt alleen kandidaten toe, die de echte vergelijking daarna weer weggooit.
+    """
+    import itertools
+    import time
     import numpy as np
+    n, t0, small = len(x), time.time(), 64
+    planes = x.reshape(n, 12, 64)
+    piece = ((planes.argmax(1) + 1) * planes.max(1)).astype(np.uint8)  # (n, 64): 0 = leeg, 1..12 = stuk
+    count = x.sum(1)
+    mult = np.random.default_rng(0).integers(1, 2**63, 64, dtype=np.uint64) | np.uint64(1)
+    bands = max_diff + 2
+    pairs = list(itertools.combinations(range(bands), 2))
+
+    def close(a, b):  # bits verschil tussen de borden a[k] en b[k], zonder de 768 bits op te vragen
+        pa, pb = piece[a], piece[b]
+        return ((pa != pb) * (1 + ((pa != 0) & (pb != 0)))).sum(1) <= max_diff
+
+    for k, (b1, b2) in enumerate(pairs):
+        cols = np.r_[b1:64:bands, b2:64:bands]
+        with np.errstate(over="ignore"):
+            key = (piece[:, cols].astype(np.uint64) * mult[cols]).sum(1)
+        order = np.argsort(key, kind="stable")
+        ks = key[order]
+        starts = np.r_[0, np.flatnonzero(np.diff(ks)) + 1, n]
+        size = np.repeat(np.diff(starts), np.diff(starts))  # emmergrootte per gesorteerde plaats
+        pos = np.arange(n)
+        for d in range(1, small):  # kleine emmers: alle paren op afstand d in de gesorteerde volgorde
+            m = (pos + d < n) & (size <= small)
+            m[m] &= ks[pos[m] + d] == ks[pos[m]]
+            if not m.any():
+                break
+            for c in range(0, int(m.sum()), 1_000_000):
+                a, b = order[pos[m][c:c + 1_000_000]], order[pos[m][c:c + 1_000_000] + d]
+                keep = close(a, b)
+                yield a[keep], b[keep]
+        for lo, hi in zip(starts[:-1], starts[1:]):  # grote emmers: in blokken met een matrixproduct
+            if hi - lo <= small:
+                continue
+            idx = order[lo:hi]
+            for s in range(0, len(idx), 500):
+                rows = idx[s:s + 500]
+                i, j = np.nonzero(count[rows, None] + count[None, idx] - 2 * (x[rows] @ x[idx].T) <= max_diff)
+                yield rows[i], idx[j]
+        if label:
+            print(f"{label}: stap {k + 1}/{len(pairs)} klaar na {time.time() - t0:.0f} s", flush=True)
+
+
+def group_positions(fens: list[str], max_diff: int = 4, label: str | None = None) -> list[int]:
+    """Pseudo-partijen: stellingen die hooguit `max_diff` velden verschillen komen in dezelfde groep (union-find)."""
     x = _bits(fens)
     parent = list(range(len(fens)))
 
@@ -78,9 +123,9 @@ def group_positions(fens: list[str], max_diff: int = 4, block: int = 500) -> lis
             i = parent[i]
         return i
 
-    for start in range(0, len(fens), block):
-        for i, j in zip(*np.nonzero(_diff_rows(x, start, start + block) <= max_diff)):
-            a, b = find(start + int(i)), find(int(j))
+    for a_arr, b_arr in _close_pairs(x, max_diff, label):
+        for i, j in zip(a_arr.tolist(), b_arr.tolist()):
+            a, b = find(i), find(j)
             if a != b:
                 parent[a] = b
     return [find(i) for i in range(len(fens))]
@@ -103,19 +148,17 @@ def split_groups(groups: list[int], seed: int = 1) -> list[str]:
     return [part_of[g] for g in groups]
 
 
-def near_share(fens: list[str], parts: list[str], max_diff: int = 2) -> float:
+def near_share(fens: list[str], parts: list[str], max_diff: int = 2, label: str | None = None) -> float:
     """Aandeel teststellingen met een trainstelling binnen `max_diff` velden (de lekcontrole)."""
-    x = _bits(fens)
-    test = [i for i, p in enumerate(parts) if p == "test"]
-    train = [i for i, p in enumerate(parts) if p == "train"]
-    if not test or not train:
+    n_test = parts.count("test")
+    if not n_test or "train" not in parts:
         return 0.0
-    near = 0
-    for start in range(0, len(test), 500):
-        rows = x[test[start:start + 500]]
-        diff = rows.sum(1)[:, None] + x[train].sum(1)[None, :] - 2 * (rows @ x[train].T)
-        near += int((diff.min(axis=1) <= max_diff).sum())
-    return near / len(test)
+    near = set()
+    for a_arr, b_arr in _close_pairs(_bits(fens), max_diff, label):
+        for i, j in zip(a_arr.tolist(), b_arr.tolist()):
+            if {parts[i], parts[j]} == {"test", "train"}:
+                near.add(i if parts[i] == "test" else j)
+    return len(near) / n_test
 
 
 def prepare(in_dir: str | Path, out_path: str | Path, max_diff: int = 4, seed: int = 1) -> dict:
@@ -130,6 +173,8 @@ def prepare(in_dir: str | Path, out_path: str | Path, max_diff: int = 4, seed: i
             fieldnames = fieldnames or reader.fieldnames
             for row in reader:
                 stats["gelezen"] += 1
+                if stats["gelezen"] % 100_000 == 0:
+                    print(f"inlezen: {stats['gelezen']} rijen, {len(rows)} over", flush=True)
                 reason = reject_reason(row)
                 if reason:
                     stats[reason] += 1
@@ -137,8 +182,9 @@ def prepare(in_dir: str | Path, out_path: str | Path, max_diff: int = 4, seed: i
                     rows.append(row)
     if not rows:
         raise ValueError("geen bruikbare rijen over na het filteren")
+    print(f"ingelezen: {stats['gelezen']} rijen, {len(rows)} over na het filteren", flush=True)
     fens = [r["fen"] for r in rows]
-    groups = group_positions(fens, max_diff)
+    groups = group_positions(fens, max_diff, "groeperen")
     parts = split_groups(groups, seed)
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -150,4 +196,4 @@ def prepare(in_dir: str | Path, out_path: str | Path, max_diff: int = 4, seed: i
     size = Counter(groups)
     return {"tellingen": dict(stats), "over": len(rows), "per_deel": dict(Counter(parts)),
             "groepen": len(size), "grootste_groep": max(size.values()),
-            "lek_test_binnen_2": near_share(fens, parts, 2)}
+            "lek_test_binnen_2": near_share(fens, parts, 2, "lekcontrole")}

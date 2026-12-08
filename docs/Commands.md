@@ -350,7 +350,38 @@ python scripts\play_match.py --stockfish "<pad>" --bot-quiescence --bot-opening 
 
 # Gewichten standaard laten gebruiken (ook in En Croissant): bij het trainen, of met `{"mg": "mg_weights_v1.json"}` in data\gewichten\actief.json
 python scripts\train_middenspel.py --finale-test --export --actief
+# Fase 2a: MLP als correctie bovenop vaste gewichten (eerst zonder --export proberen)
+python scripts\train_middenspel.py --fase 2a --lineair data\gewichten\mg_weights_v1.json
+python scripts\train_middenspel.py --fase 2a --lineair data\gewichten\mg_weights_v1.json --finale-test --export
 # Vergelijken met de beginwaarden (v0), ook als actief.json bestaat
 python scripts\play_match.py ... --mg-gewichten geen
 ```
 
+Ticket 14, deel 1: de correctie van fase 2a in de bot. `actief.json` moet dan `{"mg": "mg_weights_v1.json", "correctie": "mg_correctie_2a_v1.json"}` bevatten; dat doet fase 2a met `--export --actief` (de gewichten uit `--lineair` moeten de actieve zijn). Meten, alles gelijk behalve de correctie:
+
+```
+python scripts\play_match.py --stockfish "<pad>" --bot-quiescence --bot-opening --bot-endgame --mg-gewichten data\gewichten\mg_weights_v1.json --mg-correctie geen --skills 0,2,4,6 --games 40 --seed 1 --label v1_zonder --out reports\v1_zonder.pgn
+python scripts\play_match.py --stockfish "<pad>" --bot-quiescence --bot-opening --bot-endgame --mg-gewichten data\gewichten\mg_weights_v1.json --mg-correctie data\gewichten\mg_correctie_2a_v1.json --skills 0,2,4,6 --games 40 --seed 1 --label v1_met --out reports\v1_met.pgn
+```
+
+## Ticket 13 fase 2b: lineair, mlp en cnn op dezelfde manier
+
+```
+# Eenmalig: oude bestanden (mg_weights_v<n>, mg_correctie_2a_v<n>) omzetten naar mg_lineair/mg_mlp en actief.json aanpassen
+python scripts\zet_gewichten_om.py
+
+# Trainen: elke run gaat verder op de vorige versie van dat model; --opnieuw start vanaf de config
+python scripts\train_middenspel.py --model lineair --export --actief
+python scripts\train_middenspel.py --model mlp --export --actief
+python scripts\train_middenspel.py --model cnn --finale-test --export --actief
+
+# Optioneel, niet nodig: het cnn gebruikt standaard de kolom diepte uit het csv-bestand. Eigen diepte-labels (duurt uren):
+python scripts\label_diepte.py --stockfish "<pad>" --limit 200
+python scripts\label_diepte.py --stockfish "<pad>" --workers 4
+
+# Meten: dezelfde bot met en zonder cnn (numpy nodig: pip install numpy)
+python scripts\play_match.py ... --mg-cnn geen --label zonder_cnn --out reports\zonder_cnn.pgn
+python scripts\play_match.py ... --mg-cnn data\gewichten\mg_cnn_v1.json --label met_cnn --out reports\met_cnn.pgn
+```
+
+Het logboek van alle trainingen staat in `reports\middenspel_modellen.csv`.

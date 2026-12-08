@@ -23,12 +23,12 @@ def test_no_env_and_no_pointer_gives_the_defaults(tmp_path, monkeypatch):
 
 def test_pointer_names_the_file_next_to_it(tmp_path, monkeypatch):
     monkeypatch.delenv("FIVEAICHESS_MG_WEIGHTS")
-    cfg.set_active_mg_weights(tmp_path / "mg_weights_v3.json")
-    assert cfg.weights_file_to_load(tmp_path / "actief.json") == str(tmp_path / "mg_weights_v3.json")
+    cfg.set_active_mg_weights(tmp_path / "mg_weights_v2.json")
+    assert cfg.weights_file_to_load(tmp_path / "actief.json") == str(tmp_path / "mg_weights_v2.json")
 
 
 def test_env_wins_over_pointer_and_geen_means_defaults(tmp_path, monkeypatch):
-    cfg.set_active_mg_weights(tmp_path / "mg_weights_v3.json")
+    cfg.set_active_mg_weights(tmp_path / "mg_weights_v2.json")
     pointer = tmp_path / "actief.json"
     assert cfg.weights_file_to_load(pointer) is None  # conftest: "geen"
     monkeypatch.setenv("FIVEAICHESS_MG_WEIGHTS", "x.json")
@@ -62,3 +62,9 @@ def test_engine_names_the_active_weights(tmp_path):
                                      capture_output=True, text=True, cwd=ROOT, env={**os.environ, **env}, timeout=60).stdout
     assert "id name ChessAgent (mijn_gewichten)" in run({"FIVEAICHESS_MG_WEIGHTS": str(path)})
     assert "id name ChessAgent\n" in run({"FIVEAICHESS_MG_WEIGHTS": "geen"}).replace("\r", "")
+
+
+def test_a_correction_file_is_refused_with_a_clear_message(tmp_path):
+    (tmp_path / "mg_correctie_2a_v1.json").write_text(json.dumps({"lineair_cp": {}, "meta": {}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="mg_lineair_v"):
+        cfg.load_mg_weights(tmp_path / "mg_correctie_2a_v1.json")

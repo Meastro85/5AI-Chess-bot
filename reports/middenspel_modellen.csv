@@ -1,0 +1,2 @@
+datum,model,bestand,vorige,val_verlies_voor,val_verlies_na,val_rmse_cp,val_correlatie,test_verlies,hyperparameters
+2026-12-07T17:00:05,cnn,mg_cnn_v2.json,,0.015924,0.009767,177.9,0.724,0.009822,"{""seed"": 1, ""batch_size"": 256, ""lr"": 0.001, ""anker"": 1e-07, ""vast"": [""material""], ""K"": 400.0, ""patience"": 10, ""model"": ""cnn"", ""opnieuw"": true, ""lineair"": null, ""hidden"": 32, ""weight_decay"": 0.0001, ""channels"": 16, ""depth_lambda"": 0.1}"

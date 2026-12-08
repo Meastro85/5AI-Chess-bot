@@ -30,7 +30,9 @@ Testen draaien: `python -m pytest -q tests` (vanuit de map `5AI-Chess-bot-main`)
 | 12b | Middenspel-data klaarmaken: filters, pseudo-partijen, split train/val/test | klaar (getest op de huidige 20 000 rijen; nog te draaien op een grotere ruwe dataset) |
 | 13 | Netwerken trainen (opening: zetten rangschikken; middenspel en eindspel: evaluatie) | open |
 | 13 fase 1 | Middenspelgewichten leren (lineair model) en vastzetten; `--mg-gewichten` in `play_match.py` | klaar (getraind op 23 174 rijen; validatieverlies -9 %; nog geen match tegen Stockfish) |
-| 14 | Netwerken in de bot en meten tegen Stockfish | open |
+| 13 fase 2a | MLP als correctie op de features (`--fase 2a`), lineaire gewichten vast | gebouwd; tests en training nog niet gedraaid |
+| 13 fase 2b | Eén JSON-formaat, verder trainen, cnn met cp en diepte, freeze, cnn in de bot | gebouwd; torch-tests, labelen en training nog niet gedraaid |
+| 14 | Netwerken in de bot en meten tegen Stockfish | deel 1 gebouwd (correctie 2a in de bot, `--mg-correctie`); meten tegen Stockfish nog te doen |
 
 **Richting sinds 30 november 2026.** Het eerdere plan (tickets 9 tot 13: dataset, 768-codering, `NeuralUtility`, policy-netwerk, RL) is vervangen. Reden: de bot krijgt eerst heuristics met algemene regels per fase, en het neurale netwerk verbetert die heuristics. Stockfish is de leraar bij supervised learning: het beoordeelt stellingen en kiest nooit een zet voor de bot.
 
@@ -949,3 +951,60 @@ Met `tempo` geldt: som van `MG_WEIGHTS` maal kenmerk, plus `MG_TEMPO` maal `temp
 - K = 400 is niet gefit. `test_bishop_pair_weight_is_used` gebruikt nu `setattr` in plaats van `setitem`, omdat `MG_WEIGHTS` alleen-lezen is.
 - Geen mutatiecontrole gedaan.
 
+
+---
+
+## Ticket 13, fase 2a: MLP als correctie bovenop de vaste gewichten (gebouwd, niet gedraaid)
+
+**Doel.** Meten wat een verborgen laag oplevert op dezelfde 23 kenmerken als de lineaire evaluatie. De lineaire lijn (de gewichten uit fase 1) staat vast; een klein netwerk leert alleen de correctie. Uitkomst "levert niets op" is ook een resultaat.
+
+**Wat er gebouwd is**
+- `fiveaichess/nn/models.py`: `ResidualEvalModel(scale, gewichten_cp, hidden=32)`: `eval = lineair(f) + (mlp(f) - mlp(-f)) / 2`, met `mlp = Linear(23, hidden) -> ReLU -> Linear(hidden, 1)`. De uitgangslaag start op nul, dus bij de start is het model exact fase 1; het verschil `g(f) - g(-f)` houdt de symmetrie (gespiegelde stelling geeft het tegengestelde). `load_weights_json(pad)` leest een `mg_weights_v<n>.json`; `save_correction(model, map, meta)` schrijft `mg_correctie_2a_v<n>.json` (gewone getallen, geen torch nodig om te lezen, + meta) met het eerstvolgende vrije nummer en overschrijft nooit.
+- `scripts/train_middenspel.py`: `--fase 2a` (AdamW, lr 1e-3, `--weight-decay` 1e-4, `--hidden` 32), `--lineair <pad>` (de vaste lineaire lijn; werkt ook in fase 1 als startpunt, in plaats van de gewichten die de bot nu gebruikt). In 2a is "A0" het model bij de start, dus fase 1 met die gewichten. Met `--export` komt het resultaat in `data/gewichten/mg_correctie_2a_v<n>.json`. `--actief` zet bij 2a de correctie in `actief.json` (zie ticket 14, deel 1).
+- Tests in `tests/test_nn_middenspel.py`: start gelijk aan het lineaire model, symmetrie met een niet-nul correctie, het leert een niet-lineaire term en de lineaire lijn blijft exact gelijk, export overschrijft nooit en laadt terug, het script loopt van begin tot eind met `--fase 2a` en weigert `--actief`.
+
+**Wat nog niet gedaan of gecontroleerd is**
+- Deze code en tests zijn niet uitgevoerd (geen torch in mijn testomgeving; alleen de syntax is gecontroleerd). Draai eerst `python -m pytest -q tests\test_nn_middenspel.py`.
+- Niet getraind op de echte data, dus er zijn nog geen cijfers: de vergelijking fase 1 tegen 2a op de validatieset ontbreekt.
+- Het hyperparameterraster voor 2a (`lr`, `weight_decay`, `hidden`, uit het plan) is niet in `optimaliseer_middenspel.py` gezet; dat script doet alleen fase 1.
+- Fase 2b (CNN) is niet gebouwd. Het gebruik van de correctie in de bot staat bij ticket 14, deel 1 (hieronder).
+
+## Ticket 14, deel 1: de MLP-correctie van fase 2a in de bot (gebouwd; meten tegen Stockfish nog niet gedaan)
+
+**Doel.** De bot laat de correctie uit `mg_correctie_2a_v<n>.json` meetellen in de middenspel-evaluatie, zodat `play_match` kan meten of het spelen er sterker van wordt (het lagere validatieverlies bewijst dat niet).
+
+**Gebouwd.**
+- `fiveaichess/heuristics/middlegame.py`: `evaluate_middlegame` telt `_correction(...)` op als `config.MG_CORRECTION` gezet is. Dezelfde kenmerken als de lineaire som (één keer berekend), `x = (eigen - tegenstander, tempo = +1)`, en `(g(f) - g(-f)) / 2` zoals in `ResidualEvalModel`. De MLP is oneven, dus de waarde klopt voor wit en zwart aan zet. Zonder correctie verandert er niets. Gemeten: ongeveer 14 % extra tijd per evaluatie (500 naar 570 µs, hidden 32).
+- `fiveaichess/heuristics/config.py`: `load_mg_correction(pad)` (`"geen"` zet uit), `set_active_mg_correction(pad)`, `correction_file_to_load()`. `actief.json` krijgt een tweede sleutel: `{"mg": "mg_weights_v1.json", "correctie": "mg_correctie_2a_v1.json"}`.
+- De correctie is getraind op een bepaalde lineaire lijn. Daarom weigert de bot een correctie waarvan `lineair_cp` meer dan 0,01 afwijkt van de gebruikte gewichten (`ValueError` met de kenmerken), en weigert `set_active_mg_correction` dat al bij het zetten. Wie met eigen gewichten speelt (`--mg-gewichten` of de omgevingsvariabele), krijgt de correctie van `actief.json` niet. Nieuwe lineaire gewichten met `--actief` koppelen de oude correctie los.
+- `scripts/play_match.py`: `--mg-correctie PAD|geen` (omgevingsvariabele `FIVEAICHESS_MG_CORRECTIE` voor de workers); het logboek en `bot_mode` noemen het bestand.
+- `scripts/train_middenspel.py`: `--fase 2a --export --actief` zet de correctie actief (de gewichten uit `--lineair` moeten de actieve zijn).
+- `fiveaichess/engines/uci_engine.py`: `id name` noemt ook de correctie.
+- Tests in `tests/test_correctie_bot.py` (zonder torch): de bot geeft dezelfde waarde als het model uit de json, voor wit en zwart aan zet; een gespiegelde stelling geeft dezelfde waarde; weigeren bij andere lineaire gewichten; de wijzer.
+
+**Nog niet.**
+- Niet gemeten tegen Stockfish. Zie `docs/Commands.md` voor de twee runs.
+- De correctie is getraind op middenspelstellingen en wordt nu ook toegepast in de overgang naar het eindspel (de middenspelwaarde zit daarin gemengd); daar is ze niet op gemeten.
+- Fase 2b (CNN) niet gebouwd.
+
+## Ticket 13, fase 2b: gelijke basis voor lineair, mlp en cnn (gebouwd; torch-tests, labelen en training nog niet gedraaid)
+
+Plan: `claude/ticket_13_fase2b_plan.md` in het project. Wat er staat:
+
+**1. Eén JSON-formaat** (`fiveaichess/heuristics/gewichten_json.py`, geen torch). Bestanden `data/gewichten/mg_lineair_v<n>.json`, `mg_mlp_v<n>.json`, `mg_cnn_v<n>.json` met dezelfde sleutels: `formaat`, `model`, `versie`, `vorige`, `kenmerken`, `scale`, `gewichten` (de lineaire lijn in cp, ook bij mlp en cnn), `lagen` (naam, soort, in, uit, activatie, gewicht, bias; bij een convolutie ook kernel en padding), `uitvoer`, `hyperparameters`, `resultaat`, `meta`. Nooit overschreven. `actief.json` heeft de sleutels `lineair`, `mlp`, `cnn` (de oude `mg` en `correctie` worden nog gelezen). `config.py` weigert een mlp of cnn die op andere lineaire gewichten is getraind dan de actieve, en een mlp of cnn als lineair bestand. `scripts/zet_gewichten_om.py` zet de oude bestanden om (ze blijven staan) en past `actief.json` aan.
+
+**2. Trainen** (`scripts/train_middenspel.py --model lineair|mlp|cnn`). Startpunt: bestaat er al een `mg_<model>_v<n>.json` met dezelfde vorm (en bij mlp en cnn dezelfde lineaire lijn), dan gaat de run verder met de hoogste versie; anders start het lineaire model op de config (v0) en een mlp of cnn met correctie 0. `--opnieuw` start altijd vanaf de config. Uitvoer: vorige tegen nieuw (verlies, RMSE, correlatie, en bij het cnn de afwijking van de diepte), per kenmerk oud/nieuw/verschil, per laag de norm voor en na en de verandering, en één regel per run in `reports/middenspel_modellen.csv`. Alleen met `--export` bewaard; zonder export begint de volgende run weer bij hetzelfde punt.
+
+**3. Diepte-label.** Gekozen: de kolom `diepte` uit `middenspel_klaar.csv` zelf, begrensd op 50 (cp is `cp_wit`). Beperking: dat is de diepte waarop Stockfish de stelling destijds beoordeelde, niet de diepte waarop zijn oordeel tot rust komt; het cnn leert dus mede hoe de data verzameld is. Alternatief, niet gebruikt omdat het voor 23 000 stellingen ongeveer 54 uur Stockfish kost: `scripts/label_diepte.py` (de stabiliteitsdiepte, nooit dieper dan 50, hervatbaar, uitvoer `data/dataset/middenspel_diepte.csv`). Wie dat bestand wil gebruiken, geeft het aan `MiddlegameBoardDataset(..., depth_path=...)`; het trainscript heeft daar nog geen optie voor.
+
+**4. Modellen in de stijl van het labo** (`fiveaichess/nn/models.py`): `LinearEvalModel` (`linear_layer`), `MlpEvalModel` (`layer1`, `activation`, `layer2`; was `ResidualEvalModel`) en `CnnEvalModel` (`conv1` tot `conv4` met BatchNorm, `flatten`, `layer1`, `layer_cp`, `layer_diepte`). Het cnn heeft twee uitvoeren: cp (oneven bij spiegelen) en diepte (even, `50 * sigmoid`, dus altijd 0 tot 50). Het verlies is de MSE in winstkans plus `--depth-lambda` keer een SmoothL1 op de diepte; stellingen zonder label tellen alleen voor de cp.
+
+**5. Freeze en export.** Na de training `model.freeze_all()` (alle lagen vast, evaluatiemodus). Het cnn-bestand heeft BatchNorm verrekend in de convoluties (voor de bot) en daarnaast `trainstaat` (om verder te trainen). `fiveaichess/heuristics/netwerk.py` rekent het cnn met numpy, zonder torch.
+
+**6. Tijdsbeheer met de diepteschatting.** Eén keer per zet schat het cnn de diepte `d` van de wortelstelling: `complexiteit = d / mediaan`, begrensd op `COMPLEXITY_MIN` 0,5 en `COMPLEXITY_MAX` 2,0, vloeiend uitgefaseerd naar het eindspel (daarop is het niet getraind). Het budget uit de klok wordt daarmee vermenigvuldigd en blijft begrensd op 0,9 keer de resterende tijd; een vaste zettijd (`movetime`) blijft ongewijzigd. De zoekdiepte van de bot blijft hoogstens 30. Zonder numpy of zonder cnn speelt de bot gewoon, met factor 1.
+
+**Niet gedaan, of nog niet gemeten.**
+- De torch-tests (`tests/test_nn_middenspel.py`), het labelen en de trainingen zijn niet gedraaid: in mijn omgeving past torch niet. De nieuwe tests die geen torch nodig hebben (`test_gewichten_json`, `test_label_diepte`, `test_netwerk_bot`) en alle bestaande slagen.
+- De grenzen 0,5 en 2,0 en de vraag of een cnn-diepte de bot sterker maakt zijn niet gekalibreerd: dat vraagt een `play_match` met en zonder `--mg-cnn`.
+- Het cnn schat de stabiliteitsdiepte van Stockfish (rond 20 tot 30), niet de diepte die de bot zelf haalt (2 tot 3). Alleen de verhouding tot de mediaan wordt gebruikt.
+- Alleen voor het middenspel; opening en eindspel niet.

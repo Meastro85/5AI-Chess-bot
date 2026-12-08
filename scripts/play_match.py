@@ -68,12 +68,25 @@ def parse_args(argv=None):
     p.add_argument("--mg-gewichten", default=None, metavar="PAD",
                    help="vastgezette middenspelgewichten uit ticket 13 (data/gewichten/mg_weights_v<n>.json); "
                         "standaard actief.json, 'geen' = beginwaarden (v0)")
+    p.add_argument("--mg-correctie", default=None, metavar="PAD",
+                   help="MLP-correctie uit ticket 13 fase 2a (data/gewichten/mg_correctie_2a_v<n>.json), getraind op "
+                        "dezelfde lineaire gewichten; standaard die uit actief.json, 'geen' = zonder correctie")
+    p.add_argument("--mg-cnn", default=None, metavar="PAD",
+                   help="cnn uit ticket 13 fase 2b (data/gewichten/mg_cnn_v<n>.json): de bot schat er de diepte van de stelling mee "
+                        "en verdeelt zijn tijd daarnaar (numpy nodig); standaard dat uit actief.json, 'geen' = zonder")
+    p.add_argument("--mg-cnn-eval", action="store_true",
+                   help="gebruik het cnn ook als middenspel-evaluatie in elk blad (in plaats van de mlp-correctie); "
+                        "veel trager per stelling, dus de bot zoekt minder diep")
     args = p.parse_args(argv)
 
     if not args.stockfish:
         p.error("geef het pad naar Stockfish op met --stockfish of via STOCKFISH_PATH")
     if args.mg_gewichten not in (None, "geen") and not Path(args.mg_gewichten).is_file():
         p.error(f"--mg-gewichten: bestand niet gevonden: {args.mg_gewichten}")
+    if args.mg_correctie not in (None, "geen") and not Path(args.mg_correctie).is_file():
+        p.error(f"--mg-correctie: bestand niet gevonden: {args.mg_correctie}")
+    if args.mg_cnn not in (None, "geen") and not Path(args.mg_cnn).is_file():
+        p.error(f"--mg-cnn: bestand niet gevonden: {args.mg_cnn}")
     if args.workers < 1:
         p.error("--workers moet minstens 1 zijn")
     if args.games < 2 or args.games % 2:
@@ -128,6 +141,19 @@ def main(argv=None) -> int:
     if args.mg_gewichten:
         os.environ["FIVEAICHESS_MG_WEIGHTS"] = args.mg_gewichten  # workers zijn aparte processen en lezen dit bij het importeren
         heuristics_config.load_mg_weights(args.mg_gewichten)
+        heuristics_config.load_mg_correction("geen")  # de correctie en het cnn in actief.json horen bij andere gewichten
+        heuristics_config.load_mg_cnn("geen")
+    if args.mg_correctie:
+        os.environ["FIVEAICHESS_MG_CORRECTIE"] = args.mg_correctie
+        heuristics_config.load_mg_correction(args.mg_correctie)
+    if args.mg_cnn:
+        os.environ["FIVEAICHESS_MG_CNN"] = args.mg_cnn
+        heuristics_config.load_mg_cnn(args.mg_cnn)
+    if args.mg_cnn_eval:
+        if not heuristics_config.MG_CNN:
+            sys.exit("--mg-cnn-eval: er is geen cnn geladen; geef --mg-cnn op of zet er een in actief.json")
+        os.environ["FIVEAICHESS_MG_CNN_EVAL"] = "1"
+        heuristics_config.MG_CNN_EVAL = True
     fixed = args.bot_fixed_depth is not None
 
     out = Path(args.out)
@@ -146,6 +172,18 @@ def main(argv=None) -> int:
     mg_file = heuristics_config.MG_WEIGHTS_FILE  # ook als het uit actief.json komt
     if mg_file:
         bot_mode += f", middenspelgewichten {Path(mg_file).name}"
+    corr_file = heuristics_config.MG_CORRECTION_FILE
+    cnn_file = heuristics_config.MG_CNN_FILE
+    if cnn_file:
+        bot_mode += f", met cnn {Path(cnn_file).name} (diepteschatting stuurt de tijd"
+        bot_mode += ", en evaluatie in elk blad)" if args.mg_cnn_eval else ")"
+    if args.mg_cnn_eval:
+        corr_file = None  # het cnn vervangt de mlp-correctie
+    mg_tag = " + ".join(Path(f).name for f in (mg_file, corr_file, cnn_file) if f)  # voor het logboek
+    if args.mg_cnn_eval:
+        mg_tag += " (cnn-eval)"
+    if corr_file:
+        bot_mode += f", met correctie {Path(corr_file).name}"
     if args.workers > 1:
         bot_mode += f", {args.workers} partijparen tegelijk"
         if not fixed:
@@ -175,7 +213,7 @@ def main(argv=None) -> int:
                 print(pgn, file=f, end="\n\n")
 
         append_results_csv(args.csv, {
-            "datum": now_stamp(), "label": f"{args.label} [mg: {Path(mg_file).name}]".strip() if mg_file else args.label, "engine": name, "skill": skill,
+            "datum": now_stamp(), "label": f"{args.label} [mg: {mg_tag}]".strip() if mg_tag else args.label, "engine": name, "skill": skill,
             "partijen": summary.games, "winst": summary.wins, "remise": summary.draws,
             "verlies": summary.losses, "score": f"{summary.score:.3f}",
             "interval_laag": f"{summary.low:.3f}", "interval_hoog": f"{summary.high:.3f}",
