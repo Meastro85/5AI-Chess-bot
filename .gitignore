@@ -200,6 +200,7 @@ cython_debug/
 
 # trainingsdata (ticket 12): groot en opnieuw te maken
 data/dataset/
+data/dataset_raw_2m
 data/dataset_raw*/
 
 # ticket 13: tussentijdse modellen (de vastgezette gewichten staan in data/gewichten)
