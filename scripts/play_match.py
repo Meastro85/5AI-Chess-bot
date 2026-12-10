@@ -46,6 +46,8 @@ def parse_args(argv=None):
                    help="zet quiescence-search aan (ticket 8)")
     p.add_argument("--bot-opening", action="store_true",
                    help="speel de opening met de Engelse-openingsheuristic (ticket 9)")
+    p.add_argument("--bot-no-tt", action="store_true",
+                   help="schakel de transpositietabel uit voor een A/B-baseline")
     p.add_argument("--bot-midgame", action="store_true",
                    help="gebruik de middenspel-evaluatie in plaats van alleen materiaal (ticket 10)")
     p.add_argument("--white-profile", default=None,
@@ -127,6 +129,7 @@ def _play_pair(task):
         timed=not fixed,
         use_quiescence=args.bot_quiescence,
         use_opening=args.bot_opening,
+        use_tt=not args.bot_no_tt,
     )
     with StockfishPlayer(args.stockfish, skill, args.sf_time) as stockfish:
         games = run_match(bot_move_function(agent, args.bot_time), stockfish.move, 0, seed=args.seed,
@@ -163,6 +166,8 @@ def main(argv=None) -> int:
     bot_mode = f"vaste diepte {args.bot_fixed_depth}" if fixed else f"max diepte {args.bot_depth}, {args.bot_time}s per zet"
     if args.bot_quiescence:
         bot_mode += ", met quiescence"
+    if args.bot_no_tt:
+        bot_mode += ", zonder transpositietabel"
     if args.bot_endgame:
         bot_mode += ", met middenspel- en eindspel-evaluatie"
     elif args.bot_midgame:

@@ -4,7 +4,12 @@ import time
 import chess
 import pytest
 
-from fiveaichess.agents.chess_agent import MAX_DEPTH, ChessAgent
+from fiveaichess.agents.chess_agent import (
+    MAX_DEPTH,
+    TT_EXACT,
+    TTEntry,
+    ChessAgent,
+)
 from fiveaichess.heuristics import config as cfg
 from fiveaichess.utilities.material_utility import MaterialUtility
 
@@ -219,6 +224,44 @@ def test_depth_option_definition():
     assert d["type"] == "spin"
     assert d["min"] <= d["default"] <= d["max"]
     assert d["default"] == agent.depth == 3
+
+
+# --- Transposition table ---
+
+def test_transposition_table_reuses_exact_result():
+    agent = make_agent(3)
+    board = chess.Board()
+
+    agent.minimax(board, 3, -INF, INF)
+    assert agent.transposition_table
+
+    nodes_before = agent.nodes
+    agent.tt_hits = 0
+    agent.minimax(board, 3, -INF, INF)
+
+    assert agent.tt_hits == 1
+    assert agent.nodes == nodes_before + 1
+
+
+def test_transposition_table_reuses_best_move_for_ordering():
+    agent = make_agent(2)
+    board = chess.Board()
+    move = chess.Move.from_uci("e2e4")
+    key = agent._tt_key(board)
+    agent.transposition_table[key] = TTEntry(2, 0.0, TT_EXACT, move)
+    ordered = agent._ordered_moves(board, move)
+
+    assert ordered[0] == move
+
+
+def test_calculate_move_clears_old_transposition_entries():
+    agent = make_agent(2)
+    board = chess.Board()
+    agent.transposition_table[(123, False)] = TTEntry(1, 0.0, TT_EXACT, None)
+
+    agent.calculate_move(board)
+
+    assert (123, False) not in agent.transposition_table
 
 
 # --- Ticket 6: iteratieve verdieping met tijdslimiet ---

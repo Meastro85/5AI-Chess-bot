@@ -1,7 +1,9 @@
 import random
 import time
+from dataclasses import dataclass
 
 import chess
+import chess.polyglot
 from chess import Board, Move
 
 from fiveaichess.agents.agent import Agent
@@ -17,6 +19,9 @@ MIN_DEPTH, MAX_DEPTH = 1, 30  # met de klok bepaalt de tijd de diepte; 30 is all
 MAX_QUIESCENCE_DEPTH = 8 # diepte van de quiescence search
 SAFETY_MARGIN = 0.05  # seconden die we niet opmaken
 MIN_BUDGET = 0.05  # minimale denktijd per zet (seconden)
+TT_EXACT = "exact"
+TT_LOWER = "lower"
+TT_UPPER = "upper"
 
 # Waarden alleen voor de zetordening (koning als aanvaller = duurste)
 ORDER_VALUES = {
@@ -31,6 +36,14 @@ ORDER_VALUES = {
 
 class SearchTimeout(Exception):
     """De denktijd is op tijdens een zoekdiepte."""
+
+
+@dataclass(frozen=True)
+class TTEntry:
+    depth: int
+    value: float
+    bound: str
+    move: Move | None
 
 
 class ChessAgent(Agent):
@@ -57,6 +70,7 @@ class ChessAgent(Agent):
         timed: bool = False,
         use_quiescence: bool = False,
         use_opening: bool = False,
+        use_tt: bool = True,
     ):
         super().__init__(utility, time_limit_move)
         self.depth = self._clamp_depth(depth)
@@ -76,11 +90,18 @@ class ChessAgent(Agent):
         }
         self.use_quiescence = use_quiescence
         self.use_opening = use_opening  # openingsheuristic (ticket 9)
+        self.use_tt = use_tt
+        self.transposition_table: dict[tuple[int, bool], TTEntry] = {}
+        self.tt_hits = 0
+        self.max_tt_entries = 500_000
 
     # ------------------------------------------------------------------ root
     def calculate_move(self, board: Board, constraints: dict[str, int] = {}) -> Move:
         if not any(board.legal_moves):
             raise ValueError("Cannot calculate a move when the board has no legal moves")
+
+        self.transposition_table.clear()
+        self.tt_hits = 0
 
         # De zettenlijst (move_stack) is nodig om de opening te vergrendelen; die
         # gaat verloren in de kopie hieronder, dus de opening wordt eerst beoordeeld.
@@ -146,7 +167,14 @@ class ChessAgent(Agent):
     ) -> tuple[Move, float]:
         """Beste zet en score op een vaste diepte. `first_move` (de beste zet
         van de vorige diepte) wordt als eerste bekeken."""
-        moves = self._ordered_moves(board)
+        key = self._tt_key(board)
+        entry = self.transposition_table.get(key) if self.use_tt else None
+        tt_move = entry.move if entry is not None and entry.depth >= depth else None
+        if entry is not None and entry.depth >= depth and entry.bound == TT_EXACT:
+            self.tt_hits += 1
+            return entry.move, entry.value
+
+        moves = self._ordered_moves(board, tt_move)
         if first_move in moves:
             moves.remove(first_move)
             moves.insert(0, first_move)
@@ -168,6 +196,8 @@ class ChessAgent(Agent):
                 best_move, best_score = move, score
                 beta = min(beta, score)
 
+        if self.use_tt:
+            self._store_tt(key, depth, best_score, TT_EXACT, best_move)
         return best_move, best_score
 
     def _capture_moves(self, board: Board) -> list[Move]:
@@ -211,6 +241,30 @@ class ChessAgent(Agent):
             return self._quiescence(board, alpha, beta, depth)
         else:
             return -self._quiescence(board, -beta, -alpha, depth)
+
+    def _tt_key(self, board: Board) -> tuple[int, bool]:
+        """Stelling en enige evaluatiestatus die door legale bordgeschiedenis beïnvloed wordt."""
+        return chess.polyglot.zobrist_hash(board), board.is_repetition(2)
+
+    def _store_tt(
+        self,
+        key: tuple[int, bool],
+        depth: int,
+        value: float,
+        bound: str,
+        move: Move | None = None,
+    ) -> None:
+        if not self.use_tt:
+            return
+        current = self.transposition_table.get(key)
+        if current is not None and current.depth > depth:
+            return
+        if current is not None and current.depth == depth:
+            if current.bound == TT_EXACT and bound != TT_EXACT:
+                return
+        if len(self.transposition_table) >= self.max_tt_entries:
+            self.transposition_table.clear()
+        self.transposition_table[key] = TTEntry(depth, value, bound, move)
 
     # -------------------------------------------------------------- opening
     def _safe_moves(self, board: Board) -> set[Move]:
@@ -316,42 +370,74 @@ class ChessAgent(Agent):
         """
         self._tick()
 
+        key = self._tt_key(board)
+        entry = self.transposition_table.get(key) if self.use_tt else None
+        if entry is not None and entry.depth >= depth:
+            if entry.bound == TT_EXACT:
+                self.tt_hits += 1
+                return entry.value
+            if entry.bound == TT_LOWER:
+                alpha = max(alpha, entry.value)
+            else:
+                beta = min(beta, entry.value)
+            if alpha >= beta:
+                self.tt_hits += 1
+                return entry.value
+
+        alpha_orig, beta_orig = alpha, beta
+        best_move = None
+
         if board.is_checkmate():
             # De speler aan zet is mat. Meer resterende diepte = snellere mat =
             # extremere score, zodat de kortste mat gekozen wordt.
             if board.turn == chess.WHITE:
-                return -(MATE_SCORE + depth)
-            return MATE_SCORE + depth
+                value = -(MATE_SCORE + depth)
+            else:
+                value = MATE_SCORE + depth
+            self._store_tt(key, depth, value, TT_EXACT)
+            return value
         if board.is_stalemate() or board.is_insufficient_material():
-            return 0
+            self._store_tt(key, depth, 0.0, TT_EXACT)
+            return 0.0
         if depth == 0:
             if self.use_quiescence:
-                return self.quiescence_search(board, alpha, beta, MAX_QUIESCENCE_DEPTH)
-            return self.utility.board_value(board)
+                value = self.quiescence_search(board, alpha, beta, MAX_QUIESCENCE_DEPTH)
+            else:
+                value = self.utility.board_value(board)
+            self._store_tt(key, depth, value, TT_EXACT)
+            return value
 
         if board.turn == chess.WHITE:  # maximaliseren
             value = float("-inf")
-            for move in self._ordered_moves(board):
+            for move in self._ordered_moves(board, entry.move if entry is not None else None):
                 board.push(move)
                 value = max(value, self.minimax(board, depth - 1, alpha, beta))
                 board.pop()
+                if value > alpha:
+                    best_move = move
                 alpha = max(alpha, value)
                 if alpha >= beta:
                     break  # zwart laat deze tak nooit toe
+            bound = TT_UPPER if value <= alpha_orig else TT_LOWER if value >= beta_orig else TT_EXACT
+            self._store_tt(key, depth, value, bound, best_move)
             return value
 
         value = float("inf")  # minimaliseren
-        for move in self._ordered_moves(board):
+        for move in self._ordered_moves(board, entry.move if entry is not None else None):
             board.push(move)
             value = min(value, self.minimax(board, depth - 1, alpha, beta))
             board.pop()
+            if value < beta:
+                best_move = move
             beta = min(beta, value)
             if alpha >= beta:
                 break  # wit laat deze tak nooit toe
+        bound = TT_LOWER if value >= beta_orig else TT_UPPER if value <= alpha_orig else TT_EXACT
+        self._store_tt(key, depth, value, bound, best_move)
         return value
 
     # ------------------------------------------------------------- ordering
-    def _ordered_moves(self, board: Board) -> list[Move]:
+    def _ordered_moves(self, board: Board, tt_move: Move | None = None) -> list[Move]:
         """Legale zetten met schaakslagen eerst (MVV-LVA).
 
         Eerst wordt de lijst geschud en daarna stabiel gesorteerd: zetten met
@@ -361,6 +447,9 @@ class ChessAgent(Agent):
         moves = list(board.legal_moves)
         self.rng.shuffle(moves)
         moves.sort(key=lambda move: -self._capture_score(board, move))
+        if tt_move in moves:
+            moves.remove(tt_move)
+            moves.insert(0, tt_move)
         return moves
 
     def _capture_score(self, board: Board, move: Move) -> int:
