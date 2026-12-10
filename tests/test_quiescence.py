@@ -32,13 +32,25 @@ def q(agent, fen, depth=8):
 
 
 def reference_quiescence(board, util, depth):
-    """Trage, onafhankelijke referentie: gewone minimax over de slagzetten,
-    zonder alpha-beta en zonder negamax. Scores vanuit wit."""
+    """Trage referentie zonder alpha-beta. Scores zijn vanuit wit."""
     if board.is_checkmate():
         return -MATE_SCORE if board.turn == chess.WHITE else MATE_SCORE
+    if board.is_stalemate() or board.is_insufficient_material():
+        return 0
+    if board.is_check() and board.is_repetition(3):
+        return 0
+
     stand_pat = util.board_value(board)
+    if board.is_check():
+        values = []
+        for move in list(board.legal_moves):
+            board.push(move)
+            values.append(reference_quiescence(board, util, depth - 1))
+            board.pop()
+        return max(values) if board.turn == chess.WHITE else min(values)
+
     captures = [m for m in board.legal_moves if board.is_capture(m)]
-    if depth == 0 or not captures:
+    if depth <= 0 or not captures:
         return stand_pat
     values = []
     for move in captures:
@@ -133,6 +145,30 @@ def test_exchange_sequence_is_followed():
 
 def test_depth_zero_is_stand_pat():
     assert q(make_agent(), "4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1", depth=0) == -4
+
+
+def test_in_check_at_depth_zero_searches_quiet_evasions():
+    class KingFileUtility:
+        def __init__(self):
+            self.evaluated = []
+
+        def board_value(self, board):
+            assert not board.is_check()
+            self.evaluated.append(board.fen())
+            return chess.square_file(board.king(chess.WHITE))
+
+    board = chess.Board("k3r3/8/8/8/8/8/8/4K3 w - - 0 1")
+    evasions = list(board.legal_moves)
+    assert board.is_check()
+    assert evasions
+    assert all(not board.is_capture(move) for move in evasions)
+
+    utility = KingFileUtility()
+    agent = ChessAgent(utility, 5.0)
+    value = agent.quiescence_search(board, -INF, INF, 0)
+
+    assert value == 5  # Kf1/Kf2 improve on the stand-pat score of 4
+    assert len(utility.evaluated) == len(evasions)
 
 
 def test_capture_that_mates_is_seen():

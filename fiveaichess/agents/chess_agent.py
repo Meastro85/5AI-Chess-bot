@@ -214,8 +214,25 @@ class ChessAgent(Agent):
     def _quiescence(self, board: Board, alpha: float, beta: float, depth: int) -> float:
         self._tick()
 
-        if(board.is_checkmate()):
+        if board.is_checkmate():
             return -MATE_SCORE
+        if board.is_stalemate() or board.is_insufficient_material():
+            return 0.0
+
+        if board.is_check():
+            if board.is_repetition(3):
+                return 0.0
+
+            for move in list(board.legal_moves):
+                board.push(move)
+                score = -self._quiescence(board, -beta, -alpha, depth - 1)
+                board.pop()
+
+                if score >= beta:
+                    return beta
+                alpha = max(alpha, score)
+
+            return alpha
 
         stand_pat = self.utility.board_value(board)
         if board.turn == chess.BLACK:
@@ -225,12 +242,10 @@ class ChessAgent(Agent):
             return beta
         alpha = max(alpha, stand_pat)
 
-        moves = self._capture_moves(board)
-
-        if depth == 0:
+        if depth <= 0:
             return alpha
 
-        for move in moves:
+        for move in self._capture_moves(board):
             board.push(move)
             score = -self._quiescence(board, -beta, -alpha, depth - 1)
             board.pop()
