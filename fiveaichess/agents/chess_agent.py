@@ -19,6 +19,7 @@ MIN_DEPTH, MAX_DEPTH = 1, 30  # met de klok bepaalt de tijd de diepte; 30 is all
 MAX_QUIESCENCE_DEPTH = 8 # diepte van de quiescence search
 SAFETY_MARGIN = 0.05  # seconden die we niet opmaken
 MIN_BUDGET = 0.05  # minimale denktijd per zet (seconden)
+MAX_HISTORY_SCORE = 100_000
 TT_EXACT = "exact"
 TT_LOWER = "lower"
 TT_UPPER = "upper"
@@ -94,6 +95,9 @@ class ChessAgent(Agent):
         self.transposition_table: dict[tuple[int, bool], TTEntry] = {}
         self.tt_hits = 0
         self.max_tt_entries = 500_000
+        self.killer_moves: dict[int, list[Move]] = {}
+        self.history_scores: dict[tuple[bool, int, int], int] = {}
+        self._root_depth = 0
 
     # ------------------------------------------------------------------ root
     def calculate_move(self, board: Board, constraints: dict[str, int] = {}) -> Move:
@@ -167,6 +171,7 @@ class ChessAgent(Agent):
     ) -> tuple[Move, float]:
         """Beste zet en score op een vaste diepte. `first_move` (de beste zet
         van de vorige diepte) wordt als eerste bekeken."""
+        self._root_depth = depth
         key = self._tt_key(board)
         entry = self.transposition_table.get(key) if self.use_tt else None
         tt_move = entry.move if entry is not None and entry.depth >= depth else None
@@ -409,7 +414,9 @@ class ChessAgent(Agent):
 
         if board.turn == chess.WHITE:  # maximaliseren
             value = float("-inf")
-            for move in self._ordered_moves(board, entry.move if entry is not None else None):
+            for move in self._ordered_moves(
+                board, entry.move if entry is not None else None, depth
+            ):
                 board.push(move)
                 value = max(value, self.minimax(board, depth - 1, alpha, beta))
                 board.pop()
@@ -417,13 +424,16 @@ class ChessAgent(Agent):
                     best_move = move
                 alpha = max(alpha, value)
                 if alpha >= beta:
+                    self._record_quiet_cutoff(board, move, depth)
                     break  # zwart laat deze tak nooit toe
             bound = TT_UPPER if value <= alpha_orig else TT_LOWER if value >= beta_orig else TT_EXACT
             self._store_tt(key, depth, value, bound, best_move)
             return value
 
         value = float("inf")  # minimaliseren
-        for move in self._ordered_moves(board, entry.move if entry is not None else None):
+        for move in self._ordered_moves(
+            board, entry.move if entry is not None else None, depth
+        ):
             board.push(move)
             value = min(value, self.minimax(board, depth - 1, alpha, beta))
             board.pop()
@@ -431,26 +441,65 @@ class ChessAgent(Agent):
                 best_move = move
             beta = min(beta, value)
             if alpha >= beta:
+                self._record_quiet_cutoff(board, move, depth)
                 break  # wit laat deze tak nooit toe
         bound = TT_LOWER if value >= beta_orig else TT_UPPER if value <= alpha_orig else TT_EXACT
         self._store_tt(key, depth, value, bound, best_move)
         return value
 
     # ------------------------------------------------------------- ordering
-    def _ordered_moves(self, board: Board, tt_move: Move | None = None) -> list[Move]:
-        """Legale zetten met schaakslagen eerst (MVV-LVA).
-
-        Eerst wordt de lijst geschud en daarna stabiel gesorteerd: zetten met
-        dezelfde ordeningsscore blijven in die willekeurige volgorde staan.
-        Zo kiest de bot bij gelijke scores niet steeds de eerste zet.
-        """
+    def _ordered_moves(
+        self, board: Board, tt_move: Move | None = None, depth: int = 0
+    ) -> list[Move]:
+        """Legale zetten geordend op TT, promotie, slag en quiet heuristics."""
         moves = list(board.legal_moves)
         self.rng.shuffle(moves)
-        moves.sort(key=lambda move: -self._capture_score(board, move))
-        if tt_move in moves:
-            moves.remove(tt_move)
-            moves.insert(0, tt_move)
+        ply_from_root = max(0, self._root_depth - depth)
+        killers = self.killer_moves.get(ply_from_root, ())
+
+        def score(move: Move) -> int:
+            if move == tt_move:
+                return 2_000_000
+            capture_score = self._capture_score(board, move)
+            if move.promotion:
+                return 1_500_000 + ORDER_VALUES[move.promotion] * 100 + capture_score
+            if capture_score:
+                return 1_000_000 + capture_score
+            if killers and move == killers[0]:
+                return 800_000 + self._history_score(board, move)
+            if len(killers) > 1 and move == killers[1]:
+                return 790_000 + self._history_score(board, move)
+            return self._history_score(board, move)
+
+        moves.sort(key=score, reverse=True)
         return moves
+
+    def _history_key(self, board: Board, move: Move) -> tuple[bool, int, int]:
+        return board.turn, move.from_square, move.to_square
+
+    def _history_score(self, board: Board, move: Move) -> int:
+        return self.history_scores.get(self._history_key(board, move), 0)
+
+    def _record_quiet_cutoff(self, board: Board, move: Move, depth: int) -> None:
+        if board.is_capture(move) or move.promotion:
+            return
+
+        ply_from_root = max(0, self._root_depth - depth)
+        killers = self.killer_moves.setdefault(ply_from_root, [])
+        if move not in killers:
+            killers.insert(0, move)
+            del killers[2:]
+
+        key = self._history_key(board, move)
+        bonus = depth * depth
+        if self.history_scores.get(key, 0) + bonus >= MAX_HISTORY_SCORE:
+            self.history_scores = {
+                history_key: value // 2
+                for history_key, value in self.history_scores.items()
+            }
+        self.history_scores[key] = min(
+            MAX_HISTORY_SCORE, self.history_scores.get(key, 0) + bonus
+        )
 
     def _capture_score(self, board: Board, move: Move) -> int:
         """0 voor een gewone zet; voor een slag: hoger = eerder bekijken.

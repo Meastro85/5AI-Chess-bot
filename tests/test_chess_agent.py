@@ -153,6 +153,46 @@ def test_en_passant_is_ordered_as_pawn_capture():
     assert make_agent()._ordered_moves(board)[0] == ep
 
 
+def test_tt_move_is_first_even_when_it_is_quiet():
+    board = chess.Board()
+    move = chess.Move.from_uci("e2e4")
+    assert make_agent(seed=1)._ordered_moves(board, move)[0] == move
+
+
+def test_promotion_moves_are_ordered_before_quiet_moves():
+    board = chess.Board("k7/4P3/8/8/8/8/8/4K3 w - - 0 1")
+    moves = make_agent(seed=1)._ordered_moves(board)
+    assert moves[0].promotion == chess.QUEEN
+
+
+def test_ordering_includes_all_legal_moves_with_checking_moves():
+    board = chess.Board("4k3/8/8/8/8/8/8/K2Q4 w - - 0 1")
+    moves = make_agent(seed=1)._ordered_moves(board)
+    assert any(board.gives_check(move) for move in moves)
+    assert set(moves) == set(board.legal_moves)
+
+
+def test_killer_move_precedes_other_quiet_moves():
+    board = chess.Board()
+    agent = make_agent(seed=1)
+    killer = chess.Move.from_uci("e2e4")
+    agent.killer_moves[0] = [killer]
+
+    assert agent._ordered_moves(board, depth=0)[0] == killer
+
+
+def test_quiet_cutoff_records_killer_and_history():
+    board = chess.Board()
+    agent = make_agent()
+    move = chess.Move.from_uci("e2e4")
+    agent._root_depth = 3
+
+    agent._record_quiet_cutoff(board, move, depth=2)
+
+    assert agent.killer_moves[1] == [move]
+    assert agent._history_score(board, move) == 4
+
+
 def test_ordering_does_not_change_score():
     rng = random.Random(7)
     util = MaterialUtility()
