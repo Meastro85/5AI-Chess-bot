@@ -19,8 +19,8 @@ MAX_PLIES = 200
 DEFAULT_OPENING_PLIES = 4
 N_BOOTSTRAP = 2000
 
-# Een speler is een functie: bord erin, zet eruit.
-MoveFunction = Callable[[chess.Board], chess.Move]
+# None is an accepted draw claim; a chess.Move continues the game.
+MoveFunction = Callable[[chess.Board], chess.Move | None]
 
 
 # ----------------------------------------------------------------- een partij
@@ -33,6 +33,7 @@ class GameResult:
     truncated: bool  # afgebroken op MAX_PLIES (telt als remise)
     opening: list[chess.Move]  # de willekeurige openingszetten
     moves: list[chess.Move]  # alle zetten, inclusief de opening
+    claimed_draw: bool = False
 
 
 def random_opening(rng: random.Random, plies: int = DEFAULT_OPENING_PLIES) -> list[chess.Move]:
@@ -63,16 +64,26 @@ def play_game(
     for move in opening:
         board.push(move)
 
-    while not board.is_game_over(claim_draw=True) and len(board.move_stack) < max_plies:
+    claimed_draw = False
+    while not board.is_game_over() and len(board.move_stack) < max_plies:
         bot_to_move = (board.turn == chess.WHITE) == bot_white
         move = (bot_move if bot_to_move else opponent_move)(board)
+        if move is None:
+            if not board.can_claim_draw():
+                who = "bot" if bot_to_move else "tegenstander"
+                raise ValueError(f"Ongeldige remiseclaim van {who} in {board.fen()}")
+            claimed_draw = True
+            break
         if move not in board.legal_moves:
             who = "bot" if bot_to_move else "tegenstander"
             raise ValueError(f"Illegale zet van {who}: {move} in {board.fen()}")
         board.push(move)
 
-    over = board.is_game_over(claim_draw=True)
-    result = board.result(claim_draw=True) if over else "1/2-1/2"
+    over = board.is_game_over()
+    if claimed_draw or not over:
+        result = "1/2-1/2"
+    else:
+        result = board.result()
     if result == "1/2-1/2":
         score = 0.5
     elif (result == "1-0") == bot_white:
@@ -84,9 +95,10 @@ def play_game(
         score=score,
         bot_white=bot_white,
         plies=len(board.move_stack),
-        truncated=not over,
+        truncated=not over and not claimed_draw,
         opening=opening,
         moves=list(board.move_stack),
+        claimed_draw=claimed_draw,
     )
 
 
@@ -174,6 +186,19 @@ class StockfishPlayer:
     def move(self, board: chess.Board) -> chess.Move:
         return self.engine.play(board, self.limit, game=self._game).move
 
+    def action(self, board: chess.Board) -> chess.Move | None:
+        if board.can_claim_draw():
+            info = self.engine.analyse(board, self.limit, game=self._game)
+            score = info.get("score")
+            relative_score = (
+                score.pov(board.turn).score(mate_score=100_000)
+                if score is not None
+                else None
+            )
+            if relative_score is not None and relative_score <= 0:
+                return None
+        return self.move(board)
+
     def close(self) -> None:
         self.engine.quit()
 
@@ -189,6 +214,19 @@ def bot_move_function(agent, move_time: float) -> MoveFunction:
     return lambda board: agent.calculate_move(board, {"movetime": int(move_time * 1000)})
 
 
+def bot_action_function(agent, move_time: float) -> MoveFunction:
+    """Laat de agent kiezen tussen een zet en een claimbare remise."""
+    constraints = lambda: {"movetime": int(move_time * 1000)}
+
+    def choose_action(board: chess.Board) -> chess.Move | None:
+        calculate_action = getattr(agent, "calculate_action", None)
+        if callable(calculate_action):
+            return calculate_action(board, constraints())
+        return agent.calculate_move(board, constraints())
+
+    return choose_action
+
+
 def random_player(rng: random.Random) -> MoveFunction:
     return lambda board: rng.choice(list(board.legal_moves))
 
@@ -202,7 +240,9 @@ def to_pgn(game: GameResult, white: str, black: str, round_no: int,
     pgn.headers["White"] = white
     pgn.headers["Black"] = black
     pgn.headers["Result"] = game.result
-    if game.truncated:
+    if game.claimed_draw:
+        pgn.headers["Termination"] = "draw claimed"
+    elif game.truncated:
         pgn.headers["Termination"] = f"afgebroken na {game.plies} plies (remise)"
     for key, value in (extra or {}).items():
         pgn.headers[key] = value

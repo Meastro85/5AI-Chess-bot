@@ -81,7 +81,7 @@ The `scripts` folder contains example scripts that show how to use the framework
 
 ## Minimax-agent
 
-`ChessAgent` is een minimax-zoeker met alpha-beta snoeien, zetordening (schaakslagen eerst), willekeur bij gelijke zetten en iteratieve verdieping met tijdslimiet. De evaluatie komt uit `MaterialUtility` (pion 1, paard/loper 3, toren 5, dame 9, wit min zwart). Schaakmat telt als +/-10000, pat en onvoldoende materiaal als 0.
+`ChessAgent` is een minimax-zoeker met alpha-beta snoeien, zetordening (schaakslagen eerst), willekeur bij gelijke zetten en iteratieve verdieping met tijdslimiet. De evaluatie komt uit `MaterialUtility` (pion 1, paard/loper 3, toren 5, dame 9, wit min zwart). Schaakmat telt als +/-10000; pat en onvoldoende materiaal als 0. Via `calculate_action` kan de bot een beschikbare herhalings- of 50-zettenremise claimen als de beste zoekscore niet beter is dan remise.
 
 - `timed=False` (standaard in tests): vaste diepte `depth`.
 - `timed=True` (zo draait `example_engine.py`): zoekt diepte 1, 2, 3, ... tot de klok van de GUI (`movetime`, `wtime`/`btime`) of `time_limit_move` op is. `go depth N` zoekt altijd op een vaste diepte.
@@ -135,7 +135,7 @@ For online learning during UCI games, enable the engine's `OnlineLearning` optio
 
 ## Wedstrijd tegen Stockfish (de meetlat)
 
-`scripts/play_match.py` speelt de ChessAgent tegen Stockfish op meerdere Skill Levels, met afwisselende kleuren en gepaarde willekeurige openingen. Het geeft per niveau winst/remise/verlies, de score met 95%-interval en het "break-even niveau" (hoogste niveau met score van minstens 50%). Alle partijen komen in een PGN-bestand en elke run in `reports/results.csv`.
+`scripts/play_match.py` speelt de ChessAgent tegen Stockfish op meerdere Skill Levels, met afwisselende kleuren en gepaarde willekeurige openingen. Claimbare remises zijn optionele acties: ChessAgent beslist dit met de zoekscore; Stockfish claimt wanneer zijn analyse de stelling niet als gewonnen beoordeelt. Het script geeft per niveau winst/remise/verlies, de score met 95%-interval en het "break-even niveau" (hoogste niveau met score van minstens 50%). Alle partijen komen in een PGN-bestand en elke run in `reports/results.csv`.
 
 ```
 python scripts\play_match.py --stockfish "<pad naar stockfish.exe>" --games 20 --skills 0,2,4,6 --label "ticket 6"

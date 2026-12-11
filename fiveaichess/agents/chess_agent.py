@@ -79,6 +79,7 @@ class ChessAgent(Agent):
         self.rng = random.Random(seed)  # vaste seed = herhaalbare keuzes
         self.nodes = 0  # aantal minimax-aanroepen in de laatste calculate_move
         self.last_depth = 0  # laatst volledig afgewerkte diepte
+        self._last_root_score: float | None = None
         self._deadline: float | None = None
         # per instantie, zodat de standaardwaarde de ingestelde diepte is
         self.option_definitions = {
@@ -106,10 +107,11 @@ class ChessAgent(Agent):
 
         self.transposition_table.clear()
         self.tt_hits = 0
+        self._last_root_score = None
 
         # De zettenlijst (move_stack) is nodig om de opening te vergrendelen; die
         # gaat verloren in de kopie hieronder, dus de opening wordt eerst beoordeeld.
-        if self.use_opening and is_opening(board):
+        if self.use_opening and is_opening(board) and not self._can_claim_draw(board):
             self.nodes = 0
             return self._opening_move(board.copy())
 
@@ -130,6 +132,20 @@ class ChessAgent(Agent):
         return self._iterative_deepening(
             board, self.depth, self._time_budget(board, constraints)
         )
+
+    def calculate_action(
+        self, board: Board, constraints: dict[str, int] = {}
+    ) -> Move | None:
+        """Return a move, or None when a claimable draw is at least as good."""
+        move = self.calculate_move(board, constraints)
+        score = self._last_root_score
+        if score is None or not self._can_claim_draw(board):
+            return move
+
+        draw_is_at_least_as_good = (
+            score <= 0.0 if board.turn == chess.WHITE else score >= 0.0
+        )
+        return None if draw_is_at_least_as_good else move
 
     def _iterative_deepening(
         self, board: Board, max_depth: int, budget: float | None
@@ -177,6 +193,7 @@ class ChessAgent(Agent):
         tt_move = entry.move if entry is not None and entry.depth >= depth else None
         if entry is not None and entry.depth >= depth and entry.bound == TT_EXACT:
             self.tt_hits += 1
+            self._last_root_score = entry.value
             return entry.move, entry.value
 
         moves = self._ordered_moves(board, tt_move)
@@ -203,6 +220,7 @@ class ChessAgent(Agent):
 
         if self.use_tt:
             self._store_tt(key, depth, best_score, TT_EXACT, best_move)
+        self._last_root_score = best_score
         return best_move, best_score
 
     def _capture_moves(self, board: Board) -> list[Move]:
@@ -265,6 +283,12 @@ class ChessAgent(Agent):
     def _tt_key(self, board: Board) -> tuple[int, bool]:
         """Stelling en enige evaluatiestatus die door legale bordgeschiedenis beïnvloed wordt."""
         return chess.polyglot.zobrist_hash(board), board.is_repetition(2)
+
+    @staticmethod
+    def _can_claim_draw(board: Board) -> bool:
+        if board.halfmove_clock >= 99 and board.can_claim_fifty_moves():
+            return True
+        return board.halfmove_clock >= 7 and board.can_claim_threefold_repetition()
 
     def _store_tt(
         self,

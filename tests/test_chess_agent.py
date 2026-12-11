@@ -327,6 +327,34 @@ def test_calculate_move_clears_old_transposition_entries():
     assert (123, False) not in agent.transposition_table
 
 
+def test_calculate_action_claims_threefold_when_losing():
+    board = chess.Board("4k1n1/8/8/8/8/8/8/R3K1N1 b - - 0 1")
+    for move in ["g8f6", "g1f3", "f6g8", "f3g1"] * 2:
+        board.push_uci(move)
+    agent = make_agent(depth=1)
+
+    assert board.can_claim_threefold_repetition()
+    assert agent.calculate_action(board) is None
+
+
+def test_calculate_action_declines_threefold_when_ahead():
+    board = chess.Board("4k1n1/8/8/8/8/8/8/3QK1N1 w - - 0 1")
+    for move in ["g1f3", "g8f6", "f3g1", "f6g8"] * 2:
+        board.push_uci(move)
+    agent = make_agent(depth=1)
+
+    assert board.can_claim_threefold_repetition()
+    assert agent.calculate_action(board) in board.legal_moves
+
+
+def test_calculate_action_claims_fifty_move_draw_when_losing():
+    board = chess.Board("4k3/8/8/8/8/8/P7/R3K3 b - - 99 50")
+    agent = make_agent(depth=1)
+
+    assert board.can_claim_fifty_moves()
+    assert agent.calculate_action(board) is None
+
+
 # --- Ticket 6: iteratieve verdieping met tijdslimiet ---
 
 MIDDLE = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"

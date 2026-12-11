@@ -106,6 +106,32 @@ def test_game_scored_from_bot_perspective_bot_loses():
     assert game.score == 0.0
 
 
+def test_claimable_draw_is_not_forced_if_player_declines_it():
+    opening = [chess.Move.from_uci(move) for move in
+               ["g1f3", "g8f6", "f3g1", "f6g8"] * 2]
+    game = play_game(scripted("e2e4"), scripted("e7e5"), bot_white=True,
+                     opening=opening, max_plies=10)
+
+    assert game.moves[-2:] == [chess.Move.from_uci("e2e4"), chess.Move.from_uci("e7e5")]
+    assert not game.claimed_draw and game.truncated
+
+
+def test_valid_draw_claim_ends_the_game_without_playing_another_move():
+    opening = [chess.Move.from_uci(move) for move in
+               ["g1f3", "g8f6", "f3g1", "f6g8"] * 2]
+    game = play_game(lambda board: None, scripted("e7e5"), bot_white=True,
+                     opening=opening)
+
+    assert game.result == "1/2-1/2" and game.score == 0.5
+    assert game.claimed_draw and not game.truncated
+    assert game.plies == len(opening)
+
+
+def test_invalid_draw_claim_raises():
+    with pytest.raises(ValueError, match="Ongeldige remiseclaim van bot"):
+        play_game(lambda board: None, scripted("e7e5"), bot_white=True)
+
+
 def test_truncated_game_counts_as_draw():
     rng = random.Random(3)
     game = play_game(random_player(rng), random_player(rng), True, max_plies=4)

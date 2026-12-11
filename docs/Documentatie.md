@@ -363,11 +363,11 @@ UCI-controle: `go wtime 60000 btime 60000`, `go movetime 300` en `go depth 3` ge
 **Hoe het werkt**
 
 Partijen (`play_game`, `run_match`)
-1. De bot en de tegenstander zijn functies `bord -> zet`. De bot krijgt via `movetime` een vaste denktijd per zet (`--bot-time`).
+1. De bot en de tegenstander zijn functies `bord -> zet of remiseclaim`. De bot krijgt via `movetime` een vaste denktijd per zet (`--bot-time`).
 2. De kleuren wisselen af. Partij 0 heeft de bot als wit, partij 1 als zwart, enzovoort.
 3. Elke partij start met een paar willekeurige zetten (`--opening-plies`, standaard 4). Dat is geen openingsboek. Gepaarde openingen: partij 2k en 2k+1 hebben dezelfde opening met omgewisselde kleuren, zodat een gunstige of ongunstige opening de uitslag niet scheeftrekt. Daarom moet `--games` even zijn.
-4. Een partij eindigt bij mat, pat, onvoldoende materiaal of een af te dwingen remise (herhaling, 50 zetten). Na `--max-plies` (standaard 200) wordt een partij afgebroken en telt als remise, apart gemeld.
-5. Een illegale zet van een van beide spelers geeft een duidelijke `ValueError`.
+4. Automatische remises (zoals vijfvoudige herhaling of 75 zetten) eindigen direct. Een claimbare remise (drievoudige herhaling of 50 zetten) eindigt alleen als de speler aan zet haar claimt. ChessAgent vergelijkt de claim met zijn zoekscore; Stockfish claimt als zijn analyse geen voordeel laat zien. Na `--max-plies` (standaard 200) wordt een partij afgebroken en telt als remise, apart gemeld.
+5. Een illegale zet of ongeldige remiseclaim van een speler geeft een duidelijke `ValueError`.
 6. De score is steeds vanuit de bot: winst 1, remise 0,5, verlies 0.
 
 Samenvatting (`summarize`, `break_even_level`)

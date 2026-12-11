@@ -22,7 +22,7 @@ from fiveaichess.match import (  # noqa: E402
     MAX_PLIES,
     StockfishPlayer,
     append_results_csv,
-    bot_move_function,
+    bot_action_function,
     break_even_level,
     now_stamp,
     run_match,
@@ -132,7 +132,7 @@ def _play_pair(task):
         use_tt=not args.bot_no_tt,
     )
     with StockfishPlayer(args.stockfish, skill, args.sf_time) as stockfish:
-        games = run_match(bot_move_function(agent, args.bot_time), stockfish.move, 0, seed=args.seed,
+        games = run_match(bot_action_function(agent, args.bot_time), stockfish.action, 0, seed=args.seed,
                           opening_plies=args.opening_plies, max_plies=args.max_plies,
                           on_new_game=stockfish.new_game, ids=(2 * pair, 2 * pair + 1))
         return pair, stockfish.name, games
