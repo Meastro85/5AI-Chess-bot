@@ -7,6 +7,8 @@ import pytest
 from fiveaichess.agents.chess_agent import (
     MAX_DEPTH,
     TT_EXACT,
+    TT_LOWER,
+    TT_UPPER,
     TTEntry,
     ChessAgent,
 )
@@ -281,6 +283,27 @@ def test_transposition_table_reuses_exact_result():
 
     assert agent.tt_hits == 1
     assert agent.nodes == nodes_before + 1
+
+
+@pytest.mark.parametrize(
+    ("alpha", "beta", "expected_bound"),
+    [
+        (-INF, -1, TT_LOWER),
+        (1, INF, TT_UPPER),
+        (-1, 1, TT_EXACT),
+    ],
+)
+def test_quiescence_transposition_stores_correct_bound(alpha, beta, expected_bound):
+    agent = ChessAgent(MaterialUtility(), 5.0, use_quiescence=True)
+    board = chess.Board()
+
+    agent.minimax(board, 0, alpha, beta)
+
+    entry = agent.transposition_table[agent._tt_key(board)]
+    assert entry.bound == expected_bound
+
+    if expected_bound != TT_EXACT:
+        assert agent.minimax(board, 0, -INF, INF) == 0
 
 
 def test_transposition_table_reuses_best_move_for_ordering():

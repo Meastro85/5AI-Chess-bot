@@ -422,9 +422,15 @@ class ChessAgent(Agent):
         if depth == 0:
             if self.use_quiescence:
                 value = self.quiescence_search(board, alpha, beta, MAX_QUIESCENCE_DEPTH)
+                bound = (
+                    TT_UPPER if value <= alpha_orig
+                    else TT_LOWER if value >= beta_orig
+                    else TT_EXACT
+                )
             else:
                 value = self.utility.board_value(board)
-            self._store_tt(key, depth, value, TT_EXACT)
+                bound = TT_EXACT
+            self._store_tt(key, depth, value, bound)
             return value
 
         if board.turn == chess.WHITE:  # maximaliseren
