@@ -25,6 +25,7 @@ WHITE_PROFILES = ("english", "italian")  # als wit kiest de bot bij zet 1 willek
 BLACK_VS_E4 = ("italian", "caro", "french", "sicilian")  # als zwart tegen 1.e4: ...e5, ...c6, ...e6 of ...c5
 EQUAL_TOLERANCE = 0.25  # zetten binnen deze marge van de beste score zijn gelijk (willekeur)
 SAFETY_MARGIN = float(os.getenv("FIVEAICHESS_SAFETY_MARGIN", "0.5"))  # veiligheid: max. verlies (pionnen) t.o.v. de beste zet na 2 plies; spec 10: te kalibreren
+QS_PAT_CONTROLE = os.getenv("FIVEAICHESS_QS_PAT", "1") == "1"  # spec 12 stap 5b: pat controleren in de quiescence (0 = overslaan, sneller)
 
 # --- algemene features (per kleur, na de zet)
 GENERAL = {

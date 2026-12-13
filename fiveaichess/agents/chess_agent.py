@@ -3,7 +3,6 @@ import time
 from dataclasses import dataclass
 
 import chess
-import chess.polyglot
 from chess import Board, Move
 
 from fiveaichess.agents.agent import Agent
@@ -92,7 +91,7 @@ class ChessAgent(Agent):
         self.use_quiescence = use_quiescence
         self.use_opening = use_opening  # openingsheuristic (ticket 9)
         self.use_tt = use_tt
-        self.transposition_table: dict[tuple[int, bool], TTEntry] = {}
+        self.transposition_table: dict[tuple, TTEntry] = {}
         self.tt_hits = 0
         self.max_tt_entries = 500_000
         self.killer_moves: dict[int, list[Move]] = {}
@@ -187,6 +186,7 @@ class ChessAgent(Agent):
         """Beste zet en score op een vaste diepte. `first_move` (de beste zet
         van de vorige diepte) wordt als eerste bekeken."""
         self._root_depth = depth
+        self._reset_accumulator(board)  # ook na een SearchTimeout van de vorige diepte
         key = self._tt_key(board)
         entry = self.transposition_table.get(key) if self.use_tt else None
         tt_move = entry.move if entry is not None and entry.depth >= depth else None
@@ -206,9 +206,9 @@ class ChessAgent(Agent):
         alpha, beta = float("-inf"), float("inf")
 
         for move in moves:
-            board.push(move)
+            self._push(board, move)
             score = self.minimax(board, depth - 1, alpha, beta)
-            board.pop()
+            self._pop(board)
 
             if maximizing and score > best_score:
                 best_move, best_score = move, score
@@ -224,26 +224,32 @@ class ChessAgent(Agent):
 
     def _capture_moves(self, board: Board) -> list[Move]:
         """Alle legale zetten die een stuk slaan, in willekeurige volgorde."""
-        moves = [move for move in board.legal_moves if board.is_capture(move)]
+        moves = list(board.generate_legal_captures())  # spec 12: niet eerst alle zetten genereren
         moves.sort(key=lambda move: -self._capture_score(board, move))
         return moves
 
-    def _quiescence(self, board: Board, alpha: float, beta: float, depth: int) -> float:
+    def _quiescence(self, board: Board, alpha: float, beta: float, depth: int, checked: bool = False) -> float:
+        """`checked`: minimax heeft mat, pat en onvoldoende materiaal voor deze stelling al gecontroleerd (spec 12)."""
         self._tick()
 
-        if board.is_checkmate():
-            return -MATE_SCORE
-        if board.is_stalemate() or board.is_insufficient_material():
+        in_check = board.is_check()
+        if in_check:
+            moves = list(board.legal_moves)
+            if not moves:
+                return -MATE_SCORE
+        elif not checked and heuristics_config.QS_PAT_CONTROLE and board.is_stalemate():
+            return 0.0
+        if not checked and board.is_insufficient_material():
             return 0.0
 
-        if board.is_check():
+        if in_check:
             if board.is_repetition(3):
                 return 0.0
 
-            for move in list(board.legal_moves):
-                board.push(move)
+            for move in moves:
+                self._push(board, move)
                 score = -self._quiescence(board, -beta, -alpha, depth - 1)
-                board.pop()
+                self._pop(board)
 
                 if score >= beta:
                     return beta
@@ -263,9 +269,9 @@ class ChessAgent(Agent):
             return alpha
 
         for move in self._capture_moves(board):
-            board.push(move)
+            self._push(board, move)
             score = -self._quiescence(board, -beta, -alpha, depth - 1)
-            board.pop()
+            self._pop(board)
 
             if score >= beta:
                 return beta
@@ -273,15 +279,39 @@ class ChessAgent(Agent):
 
         return alpha
 
-    def quiescence_search(self, board: Board, alpha: float, beta: float, depth: int) -> float:
+    def quiescence_search(self, board: Board, alpha: float, beta: float, depth: int, checked: bool = False) -> float:
         if board.turn == chess.WHITE:
-            return self._quiescence(board, alpha, beta, depth)
+            return self._quiescence(board, alpha, beta, depth, checked)
         else:
-            return -self._quiescence(board, -beta, -alpha, depth)
+            return -self._quiescence(board, -beta, -alpha, depth, checked)
 
-    def _tt_key(self, board: Board) -> tuple[int, bool]:
-        """Stelling en enige evaluatiestatus die door legale bordgeschiedenis beïnvloed wordt."""
-        return chess.polyglot.zobrist_hash(board), board.is_repetition(2)
+    def _tt_key(self, board: Board) -> tuple:
+        """Stelling en enige evaluatiestatus die door legale bordgeschiedenis beïnvloed wordt.
+        spec 12: _transposition_key (private python-chess, zelfde inhoud als de polyglot-hash) i.p.v. de hash elke keer
+        opnieuw te berekenen; python-chess staat daarom vast in requirements.txt."""
+        return board._transposition_key(), board.is_repetition(2)
+
+    @staticmethod
+    def _reset_accumulator(board: Board) -> None:
+        """Spec 12: de NNUE-accumulator volgt vanaf hier `board`; elke zet in de zoekboom gaat via _push/_pop."""
+        if heuristics_config.MG_NNUE is not None:
+            heuristics_config.MG_NNUE.reset(board)
+
+    @staticmethod
+    def _push(board: Board, move: Move) -> None:
+        net = heuristics_config.MG_NNUE
+        if net is None:
+            board.push(move)
+        else:
+            net.push(board, move)
+
+    @staticmethod
+    def _pop(board: Board) -> None:
+        net = heuristics_config.MG_NNUE
+        if net is None:
+            board.pop()
+        else:
+            net.pop(board)
 
     @staticmethod
     def _can_claim_draw(board: Board) -> bool:
@@ -318,10 +348,11 @@ class ChessAgent(Agent):
         quiescence, self.use_quiescence = self.use_quiescence, True
         try:
             values = {}
+            self._reset_accumulator(board)
             for move in list(board.legal_moves):
-                board.push(move)
+                self._push(board, move)
                 values[move] = sign * self.minimax(board, 1, float("-inf"), float("inf"))
-                board.pop()
+                self._pop(board)
         finally:
             self.use_quiescence = quiescence
         best = max(values.values())
@@ -442,7 +473,7 @@ class ChessAgent(Agent):
             return 0.0
         if depth == 0:
             if self.use_quiescence:
-                value = self.quiescence_search(board, alpha, beta, MAX_QUIESCENCE_DEPTH)
+                value = self.quiescence_search(board, alpha, beta, MAX_QUIESCENCE_DEPTH, checked=True)
                 bound = (
                     TT_UPPER if value <= alpha_orig
                     else TT_LOWER if value >= beta_orig
@@ -459,9 +490,9 @@ class ChessAgent(Agent):
             for move in self._ordered_moves(
                 board, entry.move if entry is not None else None, depth
             ):
-                board.push(move)
+                self._push(board, move)
                 value = max(value, self.minimax(board, depth - 1, alpha, beta))
-                board.pop()
+                self._pop(board)
                 if value > alpha:
                     best_move = move
                 alpha = max(alpha, value)
@@ -476,9 +507,9 @@ class ChessAgent(Agent):
         for move in self._ordered_moves(
             board, entry.move if entry is not None else None, depth
         ):
-            board.push(move)
+            self._push(board, move)
             value = min(value, self.minimax(board, depth - 1, alpha, beta))
-            board.pop()
+            self._pop(board)
             if value < beta:
                 best_move = move
             beta = min(beta, value)

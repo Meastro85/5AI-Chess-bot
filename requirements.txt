@@ -1,2 +1,3 @@
 python-chess
 torch
+chess==1.11.2  # spec 12: vast, de zoeker gebruikt Board._transposition_key (private)
