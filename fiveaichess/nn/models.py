@@ -243,3 +243,96 @@ def save_weights_json(weights_cp: torch.Tensor, folder, meta: dict, vorige: str 
     """Schrijf mg_lineair_v<n>.json met het eerstvolgende vrije nummer; een bestaand bestand wordt nooit overschreven."""
     weights = {k: round(float(w), 2) for k, w in zip(FEATURES, weights_cp)}
     return write_model(folder, "lineair", {"kenmerken": list(FEATURES), "gewichten": weights}, meta, vorige)
+
+
+HEAD_SCALE = 100.0  # cp per eenheid van de koppen; de export rekent dit in de gewichten
+
+
+class NnueModel(torch.nn.Module):
+    """Spec 10: bevroren lineaire heuristiek per fase + een NNUE met een kop per fase, in cp vanuit de speler aan zet.
+
+    MG = lin_mg + kop_mg, EG = (lin_eg + kop_eg + mopup) * schaal (0 bij onvoldoende materiaal), eval = (1 - p) MG + p EG.
+    De lineaire lijnen delen de kenmerken door hun standaardafwijking (`scale_mg`, `scale_eg`), zoals LinearEvalModel,
+    en hebben geen bias (het tempo is een kolom). Met `nnue = False` (stap 1) worden de koppen niet berekend.
+    De koppen starten op nul: vóór de training is het model exact de heuristiek.
+    """
+
+    def __init__(self, scale_mg: torch.Tensor, scale_eg: torch.Tensor, w_mg_cp: torch.Tensor, w_eg_cp: torch.Tensor,
+                 nnue: bool = False):
+        super().__init__()
+        self.nnue = nnue
+        self.register_buffer("scale_mg", scale_mg.clone())                # (16,)
+        self.register_buffer("scale_eg", scale_eg.clone())                # (10,)
+        self.linear_mg = torch.nn.Linear(len(scale_mg), 1, bias=False)
+        self.linear_eg = torch.nn.Linear(len(scale_eg), 1, bias=False)
+        with torch.no_grad():                                             # start exact bij de huidige gewichten
+            self.linear_mg.weight[:] = w_mg_cp * scale_mg
+            self.linear_eg.weight[:] = w_eg_cp * scale_eg
+        # W1^T x voor binaire x: alleen de rijen van de stukken op het bord. Rij 768 is opvulling en telt niet mee.
+        self.layer_acc = torch.nn.EmbeddingBag(769, 64, mode="sum", padding_idx=768)   # (B, 32) -> (B, 64)
+        self.bias_acc = torch.nn.Parameter(torch.empty(64))
+        bound = 768 ** -0.5  # zoals torch een Linear(768, 64) start (een Embedding start anders op N(0, 1))
+        with torch.no_grad():
+            self.layer_acc.weight[:768].uniform_(-bound, bound)
+            self.bias_acc.uniform_(-bound, bound)
+        self.layer2 = torch.nn.Linear(128, 32)                            # (B, 128) -> (B, 32)
+        self.layer_mg = torch.nn.Linear(32, 1)                            # (B, 32) -> (B, 1)
+        self.layer_eg = torch.nn.Linear(32, 1)
+        for layer in (self.layer_mg, self.layer_eg):
+            torch.nn.init.zeros_(layer.weight)
+            torch.nn.init.zeros_(layer.bias)
+        self.activation = torch.nn.Hardtanh(0.0, 1.0)                     # clipped ReLU (0..1)
+
+    def heads(self, zet: torch.Tensor, ander: torch.Tensor):
+        a_zet = self.layer_acc(zet.long()) + self.bias_acc               # (B, 32) -> (B, 64)
+        a_ander = self.layer_acc(ander.long()) + self.bias_acc           # (B, 32) -> (B, 64), dezelfde laag
+        h1 = self.activation(torch.cat([a_zet, a_ander], dim=1))         # (B, 128)
+        h2 = self.activation(self.layer2(h1))                            # (B, 32)
+        return HEAD_SCALE * self.layer_mg(h2), HEAD_SCALE * self.layer_eg(h2)   # 2 x (B, 1), in cp
+
+    def forward(self, mg, eg, extra, zet, ander):
+        lin_mg = self.linear_mg(mg / self.scale_mg)                       # (B, 16) -> (B, 1)
+        lin_eg = self.linear_eg(eg / self.scale_eg)                       # (B, 10) -> (B, 1)
+        if self.nnue:
+            kop_mg, kop_eg = self.heads(zet, ander)
+            lin_mg, lin_eg = lin_mg + kop_mg, lin_eg + kop_eg
+        p, schaal, mopup, onvoldoende = extra.split(1, dim=1)             # (B, 4) -> 4 x (B, 1)
+        eg_value = (lin_eg + mopup) * schaal * (1 - onvoldoende)          # (B, 1)
+        return (1 - p) * lin_mg + p * eg_value                            # (B, 1)
+
+    def freeze_linear(self) -> None:
+        """Na stap 1: de lineaire lijnen leren niet meer mee (ook niet in stap 2)."""
+        for layer in (self.linear_mg, self.linear_eg):
+            layer.weight.requires_grad = False
+
+    def freeze(self) -> None:
+        """Na stap 2: alle lagen vast en evaluatiemodus."""
+        for p in self.parameters():
+            p.requires_grad = False
+        self.eval()
+
+    def weights_cp(self) -> tuple[torch.Tensor, torch.Tensor]:
+        """Terug naar centipion: (mg-gewichten met tempo, eg-gewichten met tempo)."""
+        return self.linear_mg.weight.detach()[0] / self.scale_mg, self.linear_eg.weight.detach()[0] / self.scale_eg
+
+
+def save_nnue(model: NnueModel, folder, meta: dict, vorige: str | None = None, names=None) -> Path:
+    """Schrijf nnue_v<n>.json (spec 10). layer_acc staat als 768 rijen van 64 (de bot telt rijen op), de andere
+    lagen in de vorm van torch (uit x in); HEAD_SCALE zit in de koppen verrekend."""
+    from fiveaichess.heuristics import config as cfg
+    from fiveaichess.heuristics.endgame import EG_KEYS
+    lst = lambda t: t.detach().cpu().tolist()  # noqa: E731
+    w_mg, w_eg = model.weights_cp()
+    names_mg, names_eg = names or (list(cfg.MG_CHEAP_KEYS) + ["tempo"], list(EG_KEYS) + ["tempo"])  # spec 11: uit de dataset
+    lagen = [{"naam": "layer_acc", "soort": "sparse", "in": 768, "uit": 64, "activatie": None,
+              "gewicht": lst(model.layer_acc.weight[:768]), "bias": lst(model.bias_acc)},
+             {"naam": "layer2", "soort": "linear", "in": 128, "uit": 32, "activatie": "crelu",
+              "gewicht": lst(model.layer2.weight), "bias": lst(model.layer2.bias)}]
+    for name, layer in (("layer_mg", model.layer_mg), ("layer_eg", model.layer_eg)):
+        lagen.append({"naam": name, "soort": "linear", "in": 32, "uit": 1, "activatie": None,
+                      "gewicht": lst(HEAD_SCALE * layer.weight), "bias": lst(HEAD_SCALE * layer.bias)})
+    body = {"invoer": {"aantal": 768, "index": "(stuk-1 + 6*tegenstander)*64 + veld", "spiegel_ander": "veld ^ 56"},
+            "kenmerken_mg": names_mg, "gewichten_mg": dict(zip(names_mg, lst(w_mg))),
+            "kenmerken_eg": names_eg, "gewichten_eg": dict(zip(names_eg, lst(w_eg))),
+            "lagen": lagen, "uitvoer": ["kop_mg", "kop_eg"]}
+    return write_model(folder, "nnue", body, meta, vorige)

@@ -96,7 +96,7 @@ def test_middlegame_features_reproduce_the_evaluation(turn, base):
     fen = base.replace(" w ", f" {turn} ")
     (_, rec), = make_records([row(fen)], "wit")
     board = chess.Board(fen)
-    white_value = sum(cfg.MG_WEIGHTS[k] * rec[k] for k in COLUMNS['middenspel'])
+    white_value = sum(cfg.MG_WEIGHTS[k] * rec[k] for k in cfg.MG_CHEAP_KEYS)  # de bot speelt op de 15 goedkope kenmerken (spec 10)
     expected = evaluate_middlegame(board) - cfg.MG_TEMPO
     assert (white_value if turn == "w" else -white_value) == pytest.approx(expected)
 

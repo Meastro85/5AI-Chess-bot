@@ -58,7 +58,8 @@ class EvalRegressionLearner:
         return cp + self.depth_lambda * depth
 
     def train(self, train_dataloader: DataLoader, valid_dataloader: DataLoader, epochs: int, device: torch.device,
-              patience: int = 10, verbose: bool = True):
+              patience: int = 10, verbose: bool = True, scheduler=None):
+        """`scheduler`: optioneel, bv. ReduceLROnPlateau; krijgt na elke epoch het validatieverlies."""
 
         self.model.to(device)
         w0 = None if self.w0 is None else self.w0.to(device)
@@ -84,9 +85,13 @@ class EvalRegressionLearner:
 
             train_losses.append(train_loss / len(train_dataloader.dataset))
             valid_losses.append(self._evaluate(valid_dataloader, device))
+            lr = self.optimizer.param_groups[0]["lr"]  # de leersnelheid van deze epoch
+            if scheduler is not None:
+                scheduler.step(valid_losses[-1])
             if verbose:
                     print(f"train epoch [{epoch + 1}/{epochs}]:\ttrain loss = {train_losses[-1]:.6f}"
-                      f"\tvalid loss = {valid_losses[-1]:.6f}\t{time.time() - t0:.0f} s", flush=True)
+                      f"\tvalid loss = {valid_losses[-1]:.6f}\t{time.time() - t0:.0f} s"
+                      + (f"\tlr = {lr:.0e}" if scheduler is not None else ""), flush=True)
 
             if valid_losses[-1] <= min(valid_losses):
                 self.save("leader")

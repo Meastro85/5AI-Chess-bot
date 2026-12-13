@@ -4,6 +4,9 @@ Invoer: de CSV's van ticket 12 (`middenspel_train.csv`, `middenspel_test.csv`). 
 `tempo`, `groep` en `deel` erbij. Het groeperen heeft numpy nodig (pip install numpy).
 """
 import csv
+import math
+import multiprocessing
+import tempfile
 import random
 from collections import Counter
 from pathlib import Path
@@ -11,6 +14,8 @@ from pathlib import Path
 import chess
 
 from fiveaichess.heuristics import config as cfg
+from fiveaichess.heuristics.endgame import _mopup, _scale, _terms, blend, insufficient_material
+from fiveaichess.heuristics.middlegame import cheap_features, features, king_scale
 from fiveaichess.heuristics.opening import _castled, _developed
 
 W, B = chess.WHITE, chess.BLACK
@@ -52,7 +57,7 @@ def reject_reason(row: dict) -> str | None:
 
 def _bits(fens: list[str]):
     import numpy as np
-    x = np.zeros((len(fens), 768), dtype=np.float32)
+    x = np.zeros((len(fens), 768), dtype=np.uint8)  # 1 byte per bit: 2,8M stellingen = 2,1 GB (float32: 8,5 GB)
     for i, fen in enumerate(fens):
         for sq, piece in chess.Board(fen).piece_map().items():
             x[i, (piece.piece_type - 1 + 6 * (piece.color == B)) * 64 + sq] = 1
@@ -73,7 +78,7 @@ def _close_pairs(x, max_diff: int, label: str | None = None):
     n, t0, small = len(x), time.time(), 64
     planes = x.reshape(n, 12, 64)
     piece = ((planes.argmax(1) + 1) * planes.max(1)).astype(np.uint8)  # (n, 64): 0 = leeg, 1..12 = stuk
-    count = x.sum(1)
+    count = x.sum(1, dtype=np.int64)
     mult = np.random.default_rng(0).integers(1, 2**63, 64, dtype=np.uint64) | np.uint64(1)
     bands = max_diff + 2
     pairs = list(itertools.combinations(range(bands), 2))
@@ -106,7 +111,8 @@ def _close_pairs(x, max_diff: int, label: str | None = None):
             idx = order[lo:hi]
             for s in range(0, len(idx), 500):
                 rows = idx[s:s + 500]
-                i, j = np.nonzero(count[rows, None] + count[None, idx] - 2 * (x[rows] @ x[idx].T) <= max_diff)
+                common = x[rows].astype(np.float32) @ x[idx].T.astype(np.float32)  # float voor BLAS
+                i, j = np.nonzero(count[rows, None] + count[None, idx] - 2 * common <= max_diff)
                 yield rows[i], idx[j]
         if label:
             print(f"{label}: stap {k + 1}/{len(pairs)} klaar na {time.time() - t0:.0f} s", flush=True)
@@ -197,3 +203,141 @@ def prepare(in_dir: str | Path, out_path: str | Path, max_diff: int = 4, seed: i
     return {"tellingen": dict(stats), "over": len(rows), "per_deel": dict(Counter(parts)),
             "groepen": len(size), "grootste_groep": max(size.values()),
             "lek_test_binnen_2": near_share(fens, parts, 2, "lekcontrole")}
+
+# --------------------------------------------------------------------------- spec 10: data voor de NNUE
+def nnue_columns(kenmerken: str = "goedkoop") -> tuple[tuple, tuple, tuple]:
+    """(mg-kolommen, eg-kolommen, alle kolommen) voor een kenmerkset uit cfg.NNUE_SETS (spec 11)."""
+    mg_names, eg_names = cfg.NNUE_SETS[kenmerken]
+    mg, eg = tuple(f"mg_{k}" for k in mg_names), tuple(f"eg_{k}" for k in eg_names)
+    return mg, eg, ("fen", "cp_zet", "p", "koningsschaal", "schaal", "mopup", "onvoldoende") + mg + eg + ("groep", "deel")
+
+
+NNUE_MG, NNUE_EG, NNUE_COLUMNS = nnue_columns("goedkoop")
+NNUE_FILES = ("middenspel_train.csv", "middenspel_test.csv", "eindspel_train.csv", "eindspel_test.csv")
+NNUE_MIN_EG_SHARE = 0.3
+NNUE_MAX_GROUP = 0.01  # aandeel rijen waarboven een groep per stelling gesplitst wordt
+
+
+def nnue_reject_reason(board: chess.Board) -> str | None:
+    if board.is_check() or _winning_capture(board):  # zoals reject_reason: de zoeker evalueert alleen rustige bladeren
+        return "niet_rustig"
+    if any(chess.popcount(board.occupied_co[c]) == 1 for c in (W, B)):
+        return "kale_koning"
+    return None
+
+
+def nnue_record(board: chess.Board, cp_wit: float, kenmerken: str = "goedkoop") -> dict:
+    """Eén rij van nnue_klaar.csv zonder groep en deel. Kenmerken als mijn - zijn vanuit de speler aan zet,
+    met dezelfde functies als de bot (cheap_features of features, _terms), zodat training en spel niet uit elkaar lopen."""
+    me, opp = board.turn, not board.turn
+    full = kenmerken == "volledig"
+    mg_f = features if full else cheap_features
+    mine, theirs = mg_f(board, me), mg_f(board, opp)
+    eg_mine, eg_theirs = _terms(board, me, full), _terms(board, opp, full)
+    mg_names, eg_names = (names[:-1] for names in cfg.NNUE_SETS[kenmerken])
+    rec = {"fen": board.fen(), "cp_zet": cp_wit if me == W else -cp_wit, "p": blend(board),
+           "koningsschaal": king_scale(board), "schaal": _scale(board), "mopup": _mopup(board, me) - _mopup(board, opp),
+           "onvoldoende": int(insufficient_material(board))}
+    rec.update({f"mg_{k}": mine[k] - theirs[k] for k in mg_names})
+    rec.update({f"eg_{k}": eg_mine[k] - eg_theirs[k] for k in eg_names})
+    rec["mg_tempo"] = rec["eg_tempo"] = 1
+    return rec
+
+
+def _remove(path: Path) -> None:
+    """Het tussenbestand opruimen; een vergrendeld bestand (virusscanner, OneDrive) mag het resultaat niet laten mislukken."""
+    try:
+        path.unlink()
+    except PermissionError:
+        print(f"waarschuwing: tussenbestand {path} is in gebruik, verwijder het later zelf", flush=True)
+
+
+def _record_row(item: tuple[str, float, str]) -> tuple[str | None, dict | None]:
+    """Werk voor één rij (moduleniveau, zodat multiprocessing op Windows ze kan oproepen): (reden, None) of (None, rij)."""
+    fen, cp_wit, kenmerken = item
+    board = chess.Board(fen)
+    reason = nnue_reject_reason(board)
+    return (reason, None) if reason else (None, nnue_record(board, cp_wit, kenmerken))
+
+
+def _source_rows(in_dir, kenmerken: str):
+    for name in NNUE_FILES:
+        path = Path(in_dir) / name
+        if path.exists():
+            with open(path, newline="", encoding="utf-8") as src:
+                for row in csv.DictReader(src):
+                    yield row["fen"], float(row["cp_wit"]), kenmerken
+
+
+def prepare_nnue(in_dir: str | Path, out_path: str | Path, max_diff: int = 4, seed: int = 1,
+                 kenmerken: str = "goedkoop", workers: int = 1) -> dict:
+    """Voeg de vier CSV's van ticket 12 samen, reken de kenmerken opnieuw uit de FEN, filter, groepeer, splits 80/10/10
+    per groep en herhaal eindspelrijen (p > 0,5) in train tot NNUE_MIN_EG_SHARE. Twee keer lezen van een tussenbestand,
+    zodat alleen de FEN's in het geheugen staan."""
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.gettempdir()) / (out.stem + "_tmp.csv")  # buiten OneDrive: die vergrendelt het bestand bij het synchroniseren
+    columns = nnue_columns(kenmerken)[2]
+    stats, fens, endgame = Counter(), [], []
+    pool = multiprocessing.get_context("spawn").Pool(workers) if workers > 1 else None  # spawn: zoals op Windows, geen fork-deadlocks
+    try:
+        results = pool.imap(_record_row, _source_rows(in_dir, kenmerken), chunksize=2000) if pool \
+            else map(_record_row, _source_rows(in_dir, kenmerken))  # imap houdt de volgorde, dus de split blijft gelijk
+        with open(tmp, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=columns[:-2])
+            writer.writeheader()
+            for reason, rec in results:
+                stats["gelezen"] += 1
+                if stats["gelezen"] % 100_000 == 0:
+                    print(f"inlezen: {stats['gelezen']} rijen, {len(fens)} over", flush=True)
+                if reason:
+                    stats[reason] += 1
+                    continue
+                writer.writerow(rec)
+                fens.append(rec["fen"])
+                endgame.append(rec["p"] > 0.5)
+    finally:
+        if pool:
+            pool.terminate()
+    if not fens:
+        _remove(tmp)
+        raise ValueError("geen bruikbare rijen over na het filteren")
+    print(f"ingelezen: {stats['gelezen']} rijen, {len(fens)} over na het filteren", flush=True)
+    groups = group_positions(fens, max_diff, "groeperen")
+    size = Counter(groups)
+    cap = NNUE_MAX_GROUP * len(fens)
+    broken = sum(c for c in size.values() if c > cap)
+    # shortcut: zonder openingsfilter ketent de opening (en kleine eindspelen) tot één reuzengroep; die wordt per
+    # stelling gesplitst, dus daar kan val een buur in train hebben. Beter: een echte partij-id in de brondata.
+    own: dict[str, int] = {}
+    groups = [own.setdefault(fen, -(len(own) + 1)) if size[g] > cap else g for fen, g in zip(fens, groups)]
+    parts = split_groups(groups, seed)
+    missing = {name for name, _ in SHARES} - set(parts)
+    if missing:
+        _remove(tmp)
+        raise ValueError(f"deel {sorted(missing)} is leeg: te weinig groepen om 80/10/10 te splitsen")
+    n_train = parts.count("train")
+    eg_train = sum(e for e, p in zip(endgame, parts) if p == "train")
+    extra = max(0, math.ceil((NNUE_MIN_EG_SHARE * n_train - eg_train) / (1 - NNUE_MIN_EG_SHARE)))
+    if extra and not eg_train:
+        print("waarschuwing: geen eindspelrijen in train om te herhalen", flush=True)
+        extra = 0
+    with open(out, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=columns)
+        writer.writeheader()
+        with open(tmp, newline="", encoding="utf-8") as src:
+            for row, g, p in zip(csv.DictReader(src), groups, parts):
+                writer.writerow({**row, "groep": g, "deel": p})
+        added = 0
+        while added < extra:  # val en test blijven onaangeroerd
+            with open(tmp, newline="", encoding="utf-8") as src:
+                for row, g, p, e in zip(csv.DictReader(src), groups, parts, endgame):
+                    if p == "train" and e and added < extra:
+                        writer.writerow({**row, "groep": g, "deel": p})
+                        added += 1
+    _remove(tmp)
+    size = Counter(groups)
+    return {"tellingen": dict(stats), "over": len(fens), "per_deel": dict(Counter(parts)), "groepen": len(size),
+            "opgesplitst": broken,
+            "grootste_groep": max(size.values()), "eindspel_herhaald": extra,
+            "eindspel_aandeel_train": (eg_train + extra) / (n_train + extra) if n_train else 0.0}

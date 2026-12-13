@@ -33,6 +33,7 @@ Testen draaien: `python -m pytest -q tests` (vanuit de map `5AI-Chess-bot-main`)
 | 13 fase 2a | MLP als correctie op de features (`--fase 2a`), lineaire gewichten vast | gebouwd; tests en training nog niet gedraaid |
 | 13 fase 2b | Eén JSON-formaat, verder trainen, cnn met cp en diepte, freeze, cnn in de bot | gebouwd; torch-tests, labelen en training nog niet gedraaid |
 | 14 | Netwerken in de bot en meten tegen Stockfish | deel 1 gebouwd (correctie 2a in de bot, `--mg-correctie`); meten tegen Stockfish nog te doen |
+| Spec 10 | Eén vast evaluatiemodel: bevroren heuristiek + NNUE met een kop per fase | stap 1 tot 5 gebouwd; kwaliteit gehaald met `nnue_v2`; snelheid, `SAFETY_MARGIN` en 200 partijen nog te meten |
 
 **Richting sinds 30 november 2026.** Het eerdere plan (tickets 9 tot 13: dataset, 768-codering, `NeuralUtility`, policy-netwerk, RL) is vervangen. Reden: de bot krijgt eerst heuristics met algemene regels per fase, en het neurale netwerk verbetert die heuristics. Stockfish is de leraar bij supervised learning: het beoordeelt stellingen en kiest nooit een zet voor de bot.
 
@@ -1008,3 +1009,132 @@ Plan: `claude/ticket_13_fase2b_plan.md` in het project. Wat er staat:
 - De grenzen 0,5 en 2,0 en de vraag of een cnn-diepte de bot sterker maakt zijn niet gekalibreerd: dat vraagt een `play_match` met en zonder `--mg-cnn`.
 - Het cnn schat de stabiliteitsdiepte van Stockfish (rond 20 tot 30), niet de diepte die de bot zelf haalt (2 tot 3). Alleen de verhouding tot de mediaan wordt gebruikt.
 - Alleen voor het middenspel; opening en eindspel niet.
+
+---
+
+## Spec 10, stap 1: goedkope kenmerken en pion-cache
+
+**Wat.** De middenspelheuristiek is opgesplitst in een goedkoop en een duur deel (`fiveaichess/heuristics/middlegame.py`):
+- `cheap_features(board, color)` geeft de 15 kenmerken van spec 10 (`cfg.MG_CHEAP_KEYS`): `material`, `bishop_pair`, `pst`, `bad_knight` en `bad_rook` uit één lus over `piece_map()`, de 6 pionkenmerken en `shield`, `shield_missing`, `king_open_file`, `king_center`.
+- `_mobility_features` (de vier `mob_*` en `bad_bishop`) en `_king_attack_features` (`king_attack`, `king_defenders`) bevatten de dure code met `attacks_mask` per stuk. Die kenmerken gaan in stap 4 naar de NNUE.
+- `features()` geeft nog altijd alle 23 kenmerken (goedkoop + duur). Die blijft nodig om `mg_lineair_v*`, `mg_mlp_v1` en het cnn in stap 3 en 4 op de nieuwe valset te vergelijken, en voor de bestaande dataset.
+- `_pawn_features` heeft een cache met sleutel (witte pionnen, zwarte pionnen, kleur), die leeggemaakt wordt boven 200 000 elementen. De pionkenmerken hangen alleen van de pionnen af, dus dat is veilig. `_pawn_features_uncached` is de oude functie.
+
+`evaluate_middlegame` rekent nu met de 15 goedkope kenmerken en hun gewichten uit het actieve bestand (`mg_lineair_v2.json`). Is de mlp-correctie of `FIVEAICHESS_MG_CNN_EVAL` actief, dan gebruikt de functie de volle lijn met 23 kenmerken, want die correcties zijn op die lijn getraind.
+
+**Waarom.** De mobiliteit en de koningsaanval kosten het meeste rekentijd per blad. Spec 10 laat de NNUE dat deel leren, zodat de heuristiek klein en snel blijft. De cache haalt de pionstructuur, die in de zoekboom zelden verandert, uit de herhaalde berekening. Gemeten in een Linux-VM over 1 000 willekeurige middenspelstellingen (beide kleuren): `features` 595 µs, `cheap_features` 143 µs, `evaluate_game` 167 µs. Dat is geen meting op de eigen pc en niet de acceptatiemeting van stap 5.
+
+**Tests.** `tests/test_cheap_features.py`: dezelfde waarden als de oude functies voor 20 vaste stellingen (referentie in `tests/cheap_features_referentie.json`, vastgelegd vóór de opsplitsing), cache gelijk aan zonder cache (ook na het leegmaken) en een oneven kenmerkverschil bij spiegelen. Aangepast omdat de evaluatie nu met 15 kenmerken rekent: `test_middlegame.py` (koningsveiligheid), `test_dataset.py` en `test_training_data.py` (de reproductie van de evaluatie) en `test_netwerk_bot.py` (de lijn onder het cnn).
+
+**Nog niet gedaan.** In het eindspel blijft de term `mobility` voorlopig (via `_mobility_features`): `EG_KEYS` naar 9 kenmerken brengen raakt `dataset.py` en de eindspeltests, dat gebeurt samen met stap 2. Geen match tegen Stockfish gespeeld; de bot speelt nu met de kleinere heuristiek en de oude gewichten, zoals de spec voorschrijft.
+
+---
+
+## Spec 10, stap 2: data voor de NNUE (`nnue_klaar.csv`)
+
+**Wat.** `scripts/bereid_nnue_voor.py` (logica in `training_data.prepare_nnue`) maakt `data/dataset/nnue_klaar.csv` uit de vier CSV's in `data/dataset_raw_2m`:
+1. Alle vier de bestanden samen; de oude train/test-splitsing wordt niet gebruikt.
+2. Per rij opnieuw uit de FEN (`nnue_record`), vanuit de speler aan zet: de 15 middenspelkenmerken (`cheap_features`, kolommen `mg_*`) en de 9 eindspelkenmerken (`_terms`, kolommen `eg_*`) als mijn − zijn, plus `mg_tempo` = `eg_tempo` = 1, `koningsschaal`, `p`, `schaal`, `mopup` (als verschil) en `onvoldoende`. Het label `cp_zet` is `cp_wit` met het teken van de speler aan zet.
+3. Weg: schaak of een winnende slag (`niet_rustig`, dezelfde regel als in 12b) en stellingen waarin één kant alleen een koning heeft (`kale_koning`). Er wordt niet gefilterd op opening of overgangszone.
+4. Groeperen per pseudo-partij (`--max-verschil 4`) en per groep 80/10/10 splitsen met seed 1.
+5. Heeft minder dan 30 % van de trainrijen p > 0,5, dan worden eindspelrijen in train herhaald tot 30 %. Val en test blijven onaangeroerd.
+
+Het script schrijft eerst een tussenbestand en leest het daarna opnieuw. Zo staan alleen de FEN's in het geheugen, niet 2,8 miljoen rijen met 35 kolommen. `_bits` slaat de 768 bits nu op als `uint8` in plaats van `float32`: 2,1 GB in plaats van 8,5 GB voor 2,8 miljoen stellingen, met hetzelfde resultaat.
+
+Daarnaast: `EG_KEYS` heeft nu 9 kenmerken. De term `mobility` en `EG_MOBILITY_FACTOR` zijn weg, net als de import van de dure mobiliteit in het eindspel. Nieuwe hulpfuncties `middlegame.king_scale` en `endgame.blend` (de p van de menging) worden door de bot en de data gedeeld.
+
+**Waarom.** De NNUE moet in elke fase leren, dus elke rij krijgt de kenmerken van beide fases. Door de bot en het script dezelfde functies te laten gebruiken, lopen training en spel niet uit elkaar. De test `test_columns_reproduce_the_heuristic` bewaakt dat: met de koppen op nul geeft de formule uit de spec op elke rij exact `evaluate_game`.
+
+**Tests.** `tests/test_nnue_data.py`: geen schaak of winnende slag in de uitvoer, geen groep in twee delen, minstens 30 % eindspel in train, de kolommen reproduceren de heuristiek en het label staat vanuit de speler aan zet. De test van `EG_MOBILITY_FACTOR` in `test_endgame.py` is weg.
+
+**Proefrun** op de eerste 5 000 rijen van elk bestand (20 000 rijen, Linux-VM): 5 266 weg als niet rustig, 493 met een kale koning, 14 241 over. Per deel 11 394 / 1 428 / 1 419, 45,9 % eindspel in train (herhalen was niet nodig), 12 s. Lineair doorgerekend is dat ongeveer een halfuur voor de volle 2,8 miljoen rijen. Let op: de grootste groep had 19 % van de rijen en bestond uit stellingen dicht bij de opening (mediaan 31 stukken). Zonder openingsfilter kleven die via kleine verschillen aan elkaar en komen ze allemaal in één deel terecht.
+
+**Nog niet gedaan.** `nnue_klaar.csv` is niet gemaakt op de volle dataset; dat draai je zelf:
+`python scripts\bereid_nnue_voor.py --in data\dataset_raw_2m --uit data\dataset\nnue_klaar.csv`
+
+
+**Correctie na de eerste volle run (reuzengroep).** Met `--max-verschil 4` kwamen 1,18 miljoen van de 2 miljoen unieke stellingen in één groep: openingsstellingen (28 tot 32 stukken) en kleine eindspelen (4 tot 8 stukken) ketenen via stille zetten (elk 2 velden verschil) aan elkaar. Die groep viel helemaal in train, en val bleef leeg. Een kleinere drempel helpt niet (gemeten: 18 % bij 2, 23 % bij 3). Gekozen oplossing: een groep met meer dan `NNUE_MAX_GROUP` (1 %) van de rijen wordt per stelling gesplitst (dezelfde FEN blijft samen), de rest blijft per pseudo-partij. Op de echte data: 57 % van de rijen per stelling gesplitst, daarna 1 594 840 / 199 355 / 199 355. Prijs: in de opening en de kleine eindspelen kan val een stelling hebben die één zet van een trainstelling ligt, dus de val-score is daar iets te optimistisch. Nieuw is ook een controle: blijft train, val of test leeg, dan stopt het script met een foutmelding in plaats van een slecht bestand te schrijven.
+
+---
+
+## Spec 10, stap 3: de lineaire lijnen (`train_nnue.py --stap lineair`)
+
+**Wat.**
+- `NnueModel` (`fiveaichess/nn/models.py`) met `linear_mg` (15 kenmerken + tempo) en `linear_eg` (9 + tempo), zonder bias. Voorspelling: (1 − p) · lin_mg + p · ((lin_eg + mopup) · schaal), met EG = 0 bij onvoldoende materiaal. De kenmerken worden gedeeld door hun standaardafwijking, zoals in `LinearEvalModel`. `freeze_linear()` zet beide lagen vast. In stap 4 komen de NNUE-lagen in dezelfde klasse.
+- `NnueDataset` (`fiveaichess/nn/data.py`) leest `nnue_klaar.csv` per deel: `data` = (mg, eg, extra = p, schaal, mopup, onvoldoende), `targets` = cp_zet. De koningsschaal wordt bij het laden in de koningskolommen verrekend, zoals in `_weighted`. Getallen komen in `array('f')` (4 bytes per getal), zodat 2,8 miljoen rijen in het geheugen passen.
+- `scripts/train_nnue.py --stap lineair`: start op de gewichten die de bot nu gebruikt (`MG_WEIGHTS`/`MG_TEMPO` uit `actief.json`, dus `mg_lineair_v2`, en de handmatige `EG_*`), Adam met lr 1e-2, batch 4096, geen weight decay, early stopping (geduld 5, maximaal 100 epochs). Het toont het val-verlies, de RMSE en de correlatie van vorige (= het startmodel) tegen nieuw, en de gewichten per kenmerk. Daarna bevroren en bewaard in `checkpoints/nnue/NnueModel_lineair`: het startpunt van `--stap nnue`.
+- `EvalRegressionLearner` kon al met meerdere invoeren werken (tuple), dus daar is niets aan veranderd.
+
+**Waarom.** De spec traint in twee vaste stappen. Eerst wordt de heuristiek zelf bijgesteld en vastgezet. Daarna leert de NNUE alleen wat die heuristiek mist. Zo blijft de heuristiek een stevige basis die het netwerk niet kan wegduwen.
+
+**Tests.** `tests/test_nnue_model.py`: het model bij de start geeft exact `evaluate_game` (ook in de mengzone), onvoldoende materiaal geeft EG = 0, na `freeze_linear()` verandert een trainstap niets, de dataset leest alleen zijn deel, en het script draait en bewaart het bevroren model. Hersteld: `test_nn_middenspel.py::test_linear_model_starts_at_the_current_evaluation`. Die test vergeleek het oude model met 23 kenmerken met `evaluate_middlegame`, dat sinds stap 1 met 15 kenmerken rekent; hij vergelijkt nu met de volle lijn.
+
+**Proefrun** op 46 720 stellingen (een deel van de echte testbestanden van `dataset_raw_2m`, 37 376 train): val-verlies 0,01362 → 0,01321 (−3,0 %), RMSE 231 → 229 cp, correlatie 0,612 → 0,622. Opvallend: `mg_chain` wisselt van teken, `mg_king_center` wordt veel strenger (−22 → −48) en `eg_rook_behind` en `eg_rook_seventh` zakken sterk. Op zo weinig data stopte de training niet vroeg (100 epochs): dat is geen eindresultaat.
+
+**Nog niet gedaan.** De run op de volle `nnue_klaar.csv`: `python scripts\train_nnue.py --stap lineair`. Er is geen logboek-csv zoals bij `train_middenspel.py`, en de dataset wordt niet gecachet (elke run leest de csv opnieuw).
+
+**Volle run `--stap lineair`** (1 668 100 train, 199 355 val, 44 epochs van 2 s op de GPU): val-verlies 0,01274 → 0,01173 (−7,9 %), RMSE 219 → 213 cp, correlatie 0,563 → 0,595. Opvallend: `mg_material` 1,00 → 0,54 en `eg_material` 1,00 → 1,16 (een middenspelpion is nu ongeveer 54 cp, een eindspelpion ongeveer 116 cp), `eg_rook_behind` wisselt van teken, `eg_king_near_passed` zakt bijna naar 0. Bewuste keuze: niets vastzetten, de gewichten blijven zoals getraind.
+
+---
+
+## Spec 10, stap 4: de NNUE (`train_nnue.py --stap nnue`)
+
+**Wat.**
+- `fiveaichess/heuristics/nnue.py`: `indices(board)` geeft de actieve inputs voor de speler aan zet en voor de andere kant. Training en bot (stap 5) gebruiken dezelfde functie. Interpretatie van de spec: elke kant ziet zichzelf als wit. Wit gebruikt de echte velden, zwart het verticaal gespiegelde bord (veld ^ 56), en "tegenstander" is altijd ten opzichte van die kant. Alleen zo klopt de spiegeltest uit de spec (wit aan zet = zwart aan zet in de gespiegelde stelling).
+- `NnueModel` heeft er de NNUE bij: `layer_acc` (`EmbeddingBag(769, 64, mode='sum', padding_idx=768)` + `bias_acc`, rij 768 is opvulling tot 32 inputs), samenvoegen tot 128 met clipped ReLU, `layer2` (128 → 32, clipped ReLU) en de koppen `layer_mg` en `layer_eg` (32 → 1, op nul bij de start). `layer_acc` start zoals torch een `Linear(768, 64)` start: een Embedding zou op N(0, 1) starten en dan zit bijna alles meteen tegen de clip. De koppen rekenen met `HEAD_SCALE` = 100 cp per eenheid, zodat Adam met lr 1e-3 snel genoeg tot honderden cp komt; de export verrekent die factor in de gewichten, dus het bestand volgt de formule van de spec. `nnue = False` (stap 1) slaat de koppen over, `freeze()` zet alles vast en zet `eval()`.
+- `NnueDataset` geeft nu ook `zet` en `ander` (int16, 32 per stelling) en bewaart alles na de eerste keer in `nnue_klaar.<deel>.pt` naast de csv. Volgende runs laden meteen.
+- `train_nnue.py --stap nnue`: laadt de bevroren lijnen uit `checkpoints/nnue/NnueModel_lineair`, Adam lr 1e-3, batch 4096, early stopping (geduld 5, maximaal 60), seed 1, daarna `freeze()`. `--export` schrijft `data/gewichten/nnue_v<n>.json` (formaat 2, `"model": "nnue"`, `layer_acc` als 768 rijen van 64). `--finale-test` meet de testset. `gewichten_json.py` kent het model `nnue` (bestandsnaam `nnue_v<n>.json`, eigen lijst verplichte sleutels).
+- Vergelijking met `mg_lineair_v2`, `mg_mlp_v1` en `mg_cnn_v2` op de val-stellingen met p = 0 (het terrein van die middenspelmodellen), telkens zonder de stellingen die dat oude model zelf in train of val had. Reden: 53 % van de val-stellingen met p = 0 zit in `middenspel_klaar_2m.csv`, de trainset van `mg_cnn_v2`. Zonder die uitsluiting wint het oude model op stellingen die het al gezien heeft. Het script toont per oud model oud tegenover nieuw op dezelfde stellingen en of het kwaliteitscriterium gehaald is.
+
+**Tests** (`tests/test_nnue_model.py`): 32 inputs per kant in de beginstelling, spiegeltest, rokade, en passant en promotie, EmbeddingBag = dichte matrixvermenigvuldiging (1e-6), met de koppen op nul exact de heuristiek (ook met de NNUE aan), na `freeze_linear()` en `freeze()` verandert een trainstap niets wat vast moet zijn, een gespiegelde stelling geeft dezelfde koppen, de cache, en het script door beide stappen met export. De geëxporteerde JSON, met numpy uitgerekend zoals de bot het zal doen, geeft dezelfde koppen als torch (tot 1e-3).
+
+**Proefrun** op 46 720 stellingen (37 376 train): val-verlies 0,01321 → 0,01168 (−11,6 %), correlatie 0,622 → 0,672; op train −36 %, dus op zo weinig data overfit de NNUE duidelijk. Dat zegt nog niets over de volle run.
+
+**Nog niet gedaan.** `python scripts\train_nnue.py --stap nnue --export` op de volle data, en daarna één keer `--finale-test`.
+
+**Volle run `--stap nnue --export --finale-test`** (17 epochs van ongeveer 4 s, leader bij epoch 12): val-verlies 0,01173 → 0,00809 (−31 %), RMSE 213 → 180 cp, correlatie 0,595 → 0,734; test 0,737; train 0,806. Vastgezet in `nnue_v1.json`. Vergelijking op de val-stellingen met p = 0: duidelijk beter dan `mg_lineair_v2` en `mg_mlp_v1` (verlies 0,00519 tegen 0,00751 en 0,00666 op 137 194 stellingen), gelijk aan `mg_cnn_v2` op de 56 007 stellingen die die nooit zag (0,00274 tegen 0,00273). Het criterium eist strikt "lager", dus NIET gehaald.
+
+**`--lr-plateau`** (uitbreiding, standaard uit): een `ReduceLROnPlateau` deelt de leersnelheid door 10 na 2 epochs zonder beter val-verlies (minimum 1e-5); early stopping blijft op 5. Reden: het val-verlies hing vanaf epoch 8 rond 0,0081 met een vaste lr van 1e-3; kleinere stappen rond het minimum kunnen nog een paar procent opleveren. `EvalRegressionLearner.train` heeft daarvoor een optionele `scheduler` (zonder scheduler verandert er niets) en toont dan de lr per epoch. De vlag wordt mee bewaard bij de hyperparameters van de export. Test: `test_lr_plateau_lowers_the_learning_rate_when_validation_stalls`.
+
+**`--fractie`** (uitbreiding): train op een vaste willekeurige selectie (seed) van de trainrijen, bijvoorbeeld 0,25 of 0,5; val blijft volledig. Bedoeld voor een leercurve: daalt het val-verlies nog duidelijk van 50 naar 100 %, dan loont meer data. Niet samen met `--export` of `--finale-test`, zodat een model op minder data nooit per ongeluk als nnue_v<n> vastgezet wordt. Test: `test_fraction_trains_on_part_of_train_and_refuses_export`.
+
+**Volle run `--stap nnue --lr-plateau --export`**: lr naar 1e-4 bij epoch 16, leader val-verlies 0,00805 (v1: 0,00809), correlatie 0,736. Vergelijking: verlies 0,00514 tegen 0,00751 (`mg_lineair_v2`) en 0,00666 (`mg_mlp_v1`), 0,00271 tegen 0,00273 (`mg_cnn_v2`, op 56 007 stellingen). Kwaliteitscriterium gehaald. Vastgezet in `nnue_v2.json`.
+
+---
+
+## Spec 10, stap 5: de NNUE in de bot
+
+**Wat.**
+- `NnueNet` (`fiveaichess/heuristics/nnue.py`) leest `nnue_v<n>.json` en rekent `heads(board)` = (kop_mg, kop_eg) met numpy: rijen van W1 optellen (één fancy-index voor beide perspectieven), clip, `layer2`, clip, twee koppen. `indices` loopt nu over de bitboards in plaats van `piece_map()` (19 → 6 µs); `heads` kost ongeveer 17 µs.
+- `evaluate_game` berekent p en vraagt de koppen één keer op: `evaluate_middlegame(board, kop_mg)` = lin_mg + kop_mg, `evaluate_endgame(board, kop_eg)` = (lin_eg + kop_eg + mop-up) · schaal + herhaling. Onvoldoende materiaal blijft 0. Zonder NNUE zijn de koppen 0 en verandert er niets.
+- `config.py`: `load_nnue(path)` controleert dat de kenmerknamen exact die van de spec zijn, zet `MG_NNUE`, de 15 middenspelgewichten + `MG_TEMPO` en `EG_WEIGHTS` + `EG_TEMPO` uit het bestand. Bron: `FIVEAICHESS_NNUE` (`geen` = uit), anders de sleutel `nnue` in `actief.json` (niet bij eigen `FIVEAICHESS_MG_WEIGHTS`). Zonder numpy of zonder bestand: een waarschuwing en spelen met de heuristiek alleen. `actief.json` mag nu ook `{"nnue": ..., "cnn": ...}` zonder `lineair` zijn. Het cnn wordt alleen nog op de lineaire lijn gecontroleerd als het ook als evaluatie dient (`FIVEAICHESS_MG_CNN_EVAL`); voor de diepteschatting maakt die lijn niet uit.
+- `_safe_moves` rekent met `self.utility` (de volledige evaluatie) in plaats van `MaterialUtility`. `SAFETY_MARGIN` blijft in pionnen en is te kalibreren via `FIVEAICHESS_SAFETY_MARGIN` of `play_match.py --safety-margin`.
+- `play_match.py`: `--nnue PAD|geen`, `--safety-margin`, `--mg-volledig`. `--mg-volledig` (`FIVEAICHESS_MG_VOLLEDIG=1`) zet het middenspel met alle 23 kenmerken terug: de basislijn "huidige bot met pion-cache" uit de spec. Beperking: het eindspel van die basislijn heeft de mobiliteitsterm niet meer (weg sinds stap 2) en `_safe_moves` gebruikt ook daar de volledige evaluatie; voor een exacte bot van vóór spec 10 gebruik je een `git worktree` van een oudere commit.
+- `scripts/meet_snelheid.py --nnue PAD|geen [--oud]`: `evaluate_game` over 1 000 middenspelstellingen (lege en warme pion-cache) en knopen per seconde bij iterative deepening tot diepte 4 op 8 vaste stellingen.
+- `actief.json` is niet aangepast: volgens de spec pas als alle vijf criteria gehaald zijn.
+
+**Tests** (`tests/test_nnue_bot.py`): numpy = torch voor de koppen (50 stellingen, beide kleuren, tot 1e-4), naamcontrole bij het laden, `evaluate_game` gelijk bij spiegelen, de koppen tellen echt mee, onvoldoende materiaal 0, ongelijke lopers × 0,3, K+D tegen K drijft de koning naar de rand, `_safe_moves` gebruikt de volledige evaluatie en houdt in de 5 openingsprofielen de profielzet (met het echte `nnue_v2.json` als het er is), zonder bestand of zonder numpy speelt de bot verder met een waarschuwing. `test_netwerk_bot.py`: het cnn met een andere lijn wordt alleen nog geweigerd als evaluatie.
+
+**Snelheid** (cloud-omgeving, 500 stellingen, warme pion-cache): vóór spec 10 (`--nnue geen --oud`) 94 µs en 9 902 knopen/s; stap 1 zonder NNUE 47 µs en 14 508 knopen/s; met `nnue_v2` 89 µs en 10 707 knopen/s. Met een lege cache liggen alle evaluaties hoger (130 tot 195 µs). Op de eigen pc nog te meten.
+
+**Nog te doen (zelf).** Snelheid meten op de eigen pc, `SAFETY_MARGIN` kalibreren, 200 partijen per niveau (Skill 1 en 3), nieuw tegen de basislijn. Haalt het model alle vijf criteria: `actief.json` = `{"nnue": "nnue_v2.json", "cnn": "mg_cnn_v2.json"}` en het opruimen uit de sectie "Wat verwijderd wordt" van de spec.
+
+**Meting criterium 5 (200 partijen per niveau, deels tegelijk gedraaid):** basislijn Skill 1 0,37 (0,31 – 0,43), Skill 3 0,11; `nnue_v2` Skill 1 0,17 (0,12 – 0,23), Skill 3 0,05. Niet gehaald: `nnue_v2` speelt duidelijk slechter. Diagnose (`scripts/toon_stukwaarden.py`, wit mist één stuk in de beginstelling): basislijn pion 61, paard 284, loper 336, toren 392, dame 838 cp; `nnue_v2` pion 62, paard 174, loper 229, toren 248, dame 592 cp. Een paard is voor de NNUE-bot 2,8 pionnen in plaats van 4,7, dus hij ruilt stukken te makkelijk weg. Oorzaak: het verlies op de winstkans (K = 400) en de labels afgekapt op ±1000 drukken grote voordelen samen; `mg_material` zakte naar 0,54 en de koppen corrigeren dat niet. Snelheid op de eigen pc: evaluatie 217 → 178 µs (drempel 120 niet gehaald), zoeker 3 189 → 4 173 knopen/s.
+
+**Volgende poging:** `train_nnue.py --stap lineair --vast material` houdt `material` in beide lijnen op de beginwaarde (1,0), zoals `--vast material` in `train_middenspel.py`; daarna opnieuw `--stap nnue` en een controle van de stukwaarden voor de partijen.
+
+---
+
+## Spec 11: volledige heuristiek + NNUE als aanvulling (gebouwd)
+
+**Waarom.** Diagnose op Skill 1 (50 partijen elk): basislijn 0,36, stap 1 zonder NNUE 0,26, nnue_v3 zonder koppen 0,22, nnue_v3 volledig 0,19. De grootste val zit bij het weghalen van mobiliteit en koningsaanval; de NNUE haalt die kennis niet terug. Spec 11 zet de volledige heuristiek terug en laat de NNUE alleen aanvullen. Plan: het document "Spec 11" (Claude Docs).
+
+**Wat.**
+- Twee kenmerksets in `cfg.NNUE_SETS`: "goedkoop" (spec 10: 15 + tempo, 9 + tempo) en "volledig" (spec 11: 22 + tempo = alle `MG_WEIGHTS`, en 10 + tempo met `mobility`). `load_nnue` herkent de set aan de namen in het bestand en zet `NNUE_SET`; nnue_v1 tot v3 blijven laadbaar.
+- Met de volledige set (of `--mg-volledig`) rekent het middenspel met alle 22 kenmerken en krijgt het eindspel weer de term `mobility` (gewicht `EG_MOBILITY_FACTOR` = 0,5). De mobiliteit binnen die term gebruikt de vaste beginwaarden van de config (v0), zodat data en spel gelijk rekenen; vóór spec 10 waren dat de actieve gewichten. Daardoor is ook de basislijn `--mg-volledig` nu vollediger dan in spec 10 (met eindspelmobiliteit).
+- `bereid_nnue_voor.py --kenmerken volledig|goedkoop --workers N`: de kenmerken worden over meerdere processen berekend (`spawn`, zoals op Windows); de volgorde en dus de split blijven identiek.
+- `NnueDataset` leest de kolommen uit de kop van de csv; `train_nnue.py` neemt breedte en namen uit de data en stopt met een duidelijke melding als de lineaire checkpoint bij een andere set hoort.
+
+**Tests.** Volledige set: kolommen = `evaluate_game` van de basislijn; `workers=2` geeft een identiek bestand als `workers=1`; model bij de start = basislijn; een volledig nnue-bestand met koppen op nul speelt exact de basislijn; verkeerde breedte stopt duidelijk. 547 tests groen (met torch).
+
+**Proef** op 65 000 ruwe rijen (37 000 train): stap lineair val-correlatie 0,640, stap nnue 0,669; stukwaarden paard 262, loper 313, toren 386, dame 855 cp (basislijn 284, 336, 392, 838). De pion op e2 meet hier weinig (22 cp): zonder die pion krijgen loper en dame meer mobiliteit. Snelheid in de cloud-omgeving: 125 µs per evaluatie (basislijn daar 94 µs), 7 998 knopen/s.

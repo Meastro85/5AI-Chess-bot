@@ -31,8 +31,9 @@ def _pawn_attacks(board: Board, color: bool) -> int:
     return mask
 
 
-def _king_features(board: Board, color: bool) -> dict[str, float]:
-    f = dict.fromkeys(cfg.MG_KING_KEYS, 0.0)
+def _king_shelter(board: Board, color: bool) -> dict[str, float]:
+    """De goedkope koningskenmerken (spec 10): alleen het koningsveld en de pionnen."""
+    f = dict.fromkeys(("shield", "shield_missing", "king_open_file", "king_center"), 0.0)
     king = board.king(color)
     if king is None:
         return f
@@ -47,6 +48,17 @@ def _king_features(board: Board, color: bool) -> dict[str, float]:
             f["shield"] += has_shield
             f["shield_missing"] += not has_shield
         f["king_open_file"] += not (board.pawns & chess.BB_FILES[x] & board.occupied_co[color])
+    d_or_e_open = not board.pawns & chess.BB_FILES[3] or not board.pawns & chess.BB_FILES[4]
+    f["king_center"] = float(kf in (3, 4) and not board.has_castling_rights(color) and d_or_e_open)
+    return f
+
+
+def _king_attack_features(board: Board, color: bool) -> dict[str, float]:
+    """Duur (attacks_mask per aanvaller): gaat in spec 10 naar de NNUE, blijft voor de oude modellen."""
+    f = {"king_attack": 0.0, "king_defenders": 0.0}
+    king = board.king(color)
+    if king is None:
+        return f
     zone = board.attacks_mask(king) | chess.BB_SQUARES[king]
     zone |= ((zone << 8) if color == W else (zone >> 8)) & chess.BB_ALL  # één rij vooruit
     count = weight = 0
@@ -56,35 +68,42 @@ def _king_features(board: Board, color: bool) -> dict[str, float]:
                 count, weight = count + 1, weight + w
     f["king_attack"] = cfg.MG_KING_ATTACK_TABLE[min(weight, 6)] if count >= 2 else 0  # minstens twee aanvallers
     f["king_defenders"] = chess.popcount(zone & board.occupied_co[color] & ~board.pawns & ~board.kings)
-    d_or_e_open = not board.pawns & chess.BB_FILES[3] or not board.pawns & chess.BB_FILES[4]
-    f["king_center"] = float(kf in (3, 4) and not board.has_castling_rights(color) and d_or_e_open)
     return f
 
 
-def _pieces_features(board: Board, color: bool) -> dict[str, float]:
-    f = dict.fromkeys(("material", "bishop_pair", "pst", "mob_knight", "mob_bishop", "mob_rook", "mob_queen",
-                       "bad_rook", "bad_knight", "bad_bishop"), 0.0)
-    free = ~board.occupied_co[color] & ~_pawn_attacks(board, not color) & chess.BB_ALL
-    for pt, value in cfg.MG_VALUES.items():
-        f["material"] += value * len(board.pieces(pt, color))
-    f["bishop_pair"] = float(len(board.pieces(chess.BISHOP, color)) >= 2)
+def _pieces_cheap(board: Board, color: bool) -> dict[str, float]:
+    """material, bishop_pair, pst, bad_knight en bad_rook uit één lus over de stukken van `color`."""
+    f = dict.fromkeys(("material", "bishop_pair", "pst", "bad_knight", "bad_rook"), 0.0)
     corners = (chess.A1, chess.H1) if color == W else (chess.A8, chess.H8)
+    bishops = 0
+    for sq, piece in board.piece_map(mask=board.occupied_co[color]).items():
+        pt = piece.piece_type
+        f["material"] += cfg.MG_VALUES.get(pt, 0)
+        f["pst"] += cfg.MG_PST.get(pt, 0) * (_central(sq) - 3)
+        if pt == chess.BISHOP:
+            bishops += 1
+        elif pt == chess.KNIGHT and chess.square_file(sq) in (0, 7):
+            f["bad_knight"] += 1
+        elif pt == chess.ROOK and sq in corners and board.pawns & chess.BB_FILES[chess.square_file(sq)]:
+            f["bad_rook"] += 1
+    f["bishop_pair"] = float(bishops >= 2)
+    return f
+
+
+def _mobility_features(board: Board, color: bool) -> dict[str, float]:
+    """Duur (attacks_mask per stuk): gaat in spec 10 naar de NNUE, blijft voor de oude modellen."""
+    f = dict.fromkeys(("mob_knight", "mob_bishop", "mob_rook", "mob_queen", "bad_bishop"), 0.0)
+    free = ~board.occupied_co[color] & ~_pawn_attacks(board, not color) & chess.BB_ALL
     for pt in cfg.MG_MOBILITY_BASE:
         for sq in board.pieces(pt, color):
             n = chess.popcount(board.attacks_mask(sq) & free)
             f[f"mob_{chess.piece_name(pt)}"] += n - cfg.MG_MOBILITY_BASE[pt]
-            if pt in cfg.MG_PST:
-                f["pst"] += cfg.MG_PST[pt] * (_central(sq) - 3)
-            if pt == chess.KNIGHT and chess.square_file(sq) in (0, 7):
-                f["bad_knight"] += 1
-            elif pt == chess.BISHOP and n <= 1:  # shortcut: "opgesloten" = hooguit één veilig veld; upgrade bij ticket 13
+            if pt == chess.BISHOP and n <= 1:  # shortcut: "opgesloten" = hooguit één veilig veld; upgrade bij ticket 13
                 f["bad_bishop"] += 1
-            elif pt == chess.ROOK and sq in corners and board.pawns & chess.BB_FILES[chess.square_file(sq)]:
-                f["bad_rook"] += 1
     return f
 
 
-def _pawn_features(board: Board, color: bool) -> dict[str, float]:
+def _pawn_features_uncached(board: Board, color: bool) -> dict[str, float]:
     f = dict.fromkeys(("doubled", "isolated", "isolated_queenside", "backward", "passed", "chain"), 0.0)
     own = board.pieces(chess.PAWN, color)
     opp = board.pieces(chess.PAWN, not color)
@@ -110,8 +129,29 @@ def _pawn_features(board: Board, color: bool) -> dict[str, float]:
     return f
 
 
+_PAWN_CACHE: dict = {}
+PAWN_CACHE_MAX = 200_000
+
+
+def _pawn_features(board: Board, color: bool) -> dict[str, float]:
+    """Pionkenmerken met cache: ze hangen alleen af van de pionnen. Het resultaat is gedeeld, dus niet aanpassen."""
+    key = (board.pawns & board.occupied_co[W], board.pawns & board.occupied_co[B], color)
+    f = _PAWN_CACHE.get(key)
+    if f is None:
+        if len(_PAWN_CACHE) >= PAWN_CACHE_MAX:
+            _PAWN_CACHE.clear()
+        f = _PAWN_CACHE[key] = _pawn_features_uncached(board, color)
+    return f
+
+
+def cheap_features(board: Board, color: bool) -> dict[str, float]:
+    """De 15 middenspelkenmerken van spec 10 (cfg.MG_CHEAP_KEYS), zonder attacks_mask per stuk."""
+    return {**_pieces_cheap(board, color), **_pawn_features(board, color), **_king_shelter(board, color)}
+
+
 def features(board: Board, color: bool) -> dict[str, float]:
-    return {**_pieces_features(board, color), **_pawn_features(board, color), **_king_features(board, color)}
+    """Alle 23 kenmerken (oude lijn): nodig voor mg_lineair_v*, de mlp-correctie en het cnn."""
+    return {**cheap_features(board, color), **_mobility_features(board, color), **_king_attack_features(board, color)}
 
 
 def _weighted(f: dict[str, float], king_scale: float) -> float:
@@ -133,15 +173,20 @@ def _correction(mine: dict[str, float], theirs: dict[str, float], king_scale: fl
     return total / 2
 
 
-def evaluate_middlegame(board: Board) -> float:
-    """Waarde in centipion vanuit de speler aan zet."""
-    # shortcut: geen vloeiende overgang naar het eindspel (spec punt 4); de koningsveiligheid
-    # neemt alleen af als het niet-pionmateriaal wegvalt. Upgrade bij ticket 11.
+def king_scale(board: Board) -> float:
+    """De koningsveiligheid neemt af als het niet-pionmateriaal (beide kanten) wegvalt."""
     non_pawn = sum(cfg.MG_VALUES[pt] * len(board.pieces(pt, c)) for pt in NON_PAWN for c in (W, B))
-    scale = min(1.0, non_pawn / cfg.MG_KING_SAFETY_FULL_AT)
+    return min(1.0, non_pawn / cfg.MG_KING_SAFETY_FULL_AT)
+
+
+def evaluate_middlegame(board: Board, kop_mg: float = 0.0) -> float:
+    """Waarde in centipion vanuit de speler aan zet; `kop_mg` is de middenspelkop van de NNUE (spec 10)."""
+    scale = king_scale(board)
     me, opp = board.turn, not board.turn
-    mine, theirs = features(board, me), features(board, opp)
-    value = _weighted(mine, scale) - _weighted(theirs, scale) + cfg.MG_TEMPO
+    full = cfg.MG_FULL or cfg.NNUE_SET == "volledig" or cfg.MG_CORRECTION or (cfg.MG_CNN_EVAL and cfg.MG_CNN)  # die horen bij de lijn met 23 kenmerken
+    feats = features if full else cheap_features
+    mine, theirs = feats(board, me), feats(board, opp)
+    value = _weighted(mine, scale) - _weighted(theirs, scale) + cfg.MG_TEMPO + kop_mg
     if cfg.MG_CNN_EVAL and cfg.MG_CNN:  # het cnn vervangt dan de mlp: beide zijn een correctie op dezelfde lijn
         correction = cfg.MG_CNN.predict_correction(board)  # vanuit wit
         return value + (correction if me == W else -correction)

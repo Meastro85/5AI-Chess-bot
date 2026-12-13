@@ -49,7 +49,10 @@ def test_dataset_reads_only_its_part(tmp_path):
         MiddlegameDataset(path, "test")
 
 
-def test_linear_model_starts_at_the_current_evaluation():
+def test_linear_model_starts_at_the_current_evaluation(monkeypatch):
+    # de volle lijn met 23 kenmerken (de bot rekent sinds spec 10 met 15): via de cnn-tak met een correctie van 0
+    monkeypatch.setattr(cfg, "MG_CNN_EVAL", True)
+    monkeypatch.setattr(cfg, "MG_CNN", type("Nul", (), {"predict_correction": staticmethod(lambda b: 0.0)})())
     scale = torch.rand(len(FEATURES)) + 0.5
     model = LinearEvalModel(scale, initial_weights())
     assert torch.allclose(model.weights_cp(), initial_weights())

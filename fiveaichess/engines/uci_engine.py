@@ -29,7 +29,7 @@ class UCIEngine():
             match input_val:
 
                 case ['uci']:
-                    files = [f for f in (heuristics_config.MG_WEIGHTS_FILE, heuristics_config.MG_CORRECTION_FILE, heuristics_config.MG_CNN_FILE) if f]
+                    files = [f for f in (heuristics_config.MG_NNUE_FILE, heuristics_config.MG_WEIGHTS_FILE, heuristics_config.MG_CORRECTION_FILE, heuristics_config.MG_CNN_FILE) if f]
                     print(f'id name {self.agent.name}' + (f' ({" + ".join(Path(f).stem for f in files)})' if files else ''))
                     print(f'id author {self.agent.author}')
                     self.declare_options()

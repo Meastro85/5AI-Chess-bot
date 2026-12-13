@@ -146,7 +146,6 @@ def test_pawn_structure_penalties(monkeypatch):
     # achtergebleven pion: b2 kan niet naar voren door de zwarte pion op c4... (b3 wordt door c4 aangevallen)
     assert effect(monkeypatch, "7k/8/8/8/2p5/P7/1P6/7K w - - 0 1", "EG_BACKWARD") != 0
     assert effect(monkeypatch, "7k/8/8/8/8/P7/1P6/7K w - - 0 1", "EG_BACKWARD") == 0
-    assert effect(monkeypatch, "7k/8/8/8/8/8/8/R6K w - - 0 1", "EG_MOBILITY_FACTOR", 0, 1) > 0
 
 
 def test_opposite_coloured_bishops_scale():

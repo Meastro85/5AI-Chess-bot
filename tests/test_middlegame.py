@@ -11,7 +11,7 @@ import pytest
 
 from fiveaichess.agents.chess_agent import ChessAgent
 from fiveaichess.heuristics import config as cfg
-from fiveaichess.heuristics.middlegame import evaluate_middlegame, features
+from fiveaichess.heuristics.middlegame import cheap_features, evaluate_middlegame, features
 from fiveaichess.utilities.material_utility import MaterialUtility
 from fiveaichess.utilities.middlegame_utility import MiddlegameUtility
 
@@ -89,10 +89,10 @@ def test_king_safety_fades_when_pieces_leave_the_board():
     board = chess.Board("4r1k1/5ppp/8/8/8/8/5PP1/4R1K1 w - - 0 1")  # niet-pionmateriaal 1000 -> schaal 0,25
     expected = sum(
         cfg.MG_WEIGHTS[k] * v * (0.25 if k in cfg.MG_KING_KEYS else 1.0)
-        for k, v in features(board, W).items()
+        for k, v in cheap_features(board, W).items()
     ) - sum(
         cfg.MG_WEIGHTS[k] * v * (0.25 if k in cfg.MG_KING_KEYS else 1.0)
-        for k, v in features(board, B).items()
+        for k, v in cheap_features(board, B).items()
     ) + cfg.MG_TEMPO
     assert evaluate_middlegame(board) == pytest.approx(expected)
 

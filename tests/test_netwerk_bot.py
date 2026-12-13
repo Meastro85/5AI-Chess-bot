@@ -92,8 +92,11 @@ def test_load_and_pointer_checks(tmp_path, monkeypatch):
     other = cnn_json()
     other["gewichten"]["tempo"] += 5
     (tmp_path / "ander.json").write_text(json.dumps(other))
+    cfg.load_mg_cnn(tmp_path / "ander.json")  # spec 10: alleen voor de diepte, dan telt de lineaire lijn niet
+    monkeypatch.setattr(cfg, "MG_CNN_EVAL", True)  # als evaluatie hoort de cp-correctie wel bij één lijn
     with pytest.raises(ValueError, match="tempo"):
         cfg.load_mg_cnn(tmp_path / "ander.json")
+    monkeypatch.setattr(cfg, "MG_CNN_EVAL", False)
     pointer = tmp_path / "actief.json"
     pointer.write_text(json.dumps({"lineair": "x.json", "cnn": "mg_cnn_v1.json"}))
     monkeypatch.delenv("FIVEAICHESS_MG_WEIGHTS")
@@ -157,9 +160,11 @@ def test_cnn_correction_is_odd_and_the_evaluation_is_the_same_for_a_mirrored_pos
         c = net.predict_correction(board)
         assert c == pytest.approx(-net.predict_correction(board.mirror()), abs=1e-3)
         assert evaluate_middlegame(board) == pytest.approx(evaluate_middlegame(board.mirror()), abs=1e-3)
-    monkeypatch.setattr(cfg, "MG_CNN_EVAL", False)
     board = boards()[3]
+    monkeypatch.setattr(net, "predict_correction", lambda b: 0.0)  # de lijn met 23 kenmerken waar het cnn op getraind is
     linear = evaluate_middlegame(board)
+    monkeypatch.undo()
+    monkeypatch.setattr(cfg, "MG_CNN", net)
     monkeypatch.setattr(cfg, "MG_CNN_EVAL", True)
     sign = 1 if board.turn == chess.WHITE else -1
     assert evaluate_middlegame(board) == pytest.approx(linear + sign * net.predict_correction(board), abs=1e-3)

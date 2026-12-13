@@ -7,7 +7,7 @@ import chess
 from chess import Board
 
 from fiveaichess.heuristics import config as cfg
-from fiveaichess.heuristics.middlegame import W, B, _central, _pawn_features, _pieces_features, _rel_rank, evaluate_middlegame
+from fiveaichess.heuristics.middlegame import W, B, _central, _mobility_features, _pawn_features, _rel_rank, evaluate_middlegame
 
 
 def phase_value(board: Board) -> float:
@@ -60,12 +60,19 @@ def _passed_pawns(board: Board, color: bool):
             yield sq
 
 
-EG_KEYS = ("material", "king_centre", "doubled", "isolated", "backward", "mobility", "rook_seventh",
+# spec 10: de 9 eindspelkenmerken zonder attacks_mask (de mobiliteit gaat naar de NNUE)
+EG_KEYS = ("material", "king_centre", "doubled", "isolated", "backward", "rook_seventh",
            "passed", "king_near_passed", "rook_behind")
 
 
-def _terms(board: Board, color: bool) -> dict[str, float]:
-    """De ongewogen kenmerken van `color` (zonder mat-bonus en schaal); `eg_weights` geeft het gewicht per kenmerk."""
+def full_set() -> bool:
+    """Spec 11: de volledige kenmerkset (met mobiliteit) bij de basislijn of een volledig nnue-bestand."""
+    return bool(cfg.MG_FULL) or cfg.NNUE_SET == "volledig"
+
+
+def _terms(board: Board, color: bool, full: bool | None = None) -> dict[str, float]:
+    """De ongewogen kenmerken van `color` (zonder mat-bonus en schaal); `eg_weights` geeft het gewicht per kenmerk.
+    `full` (standaard: `full_set()`) voegt `mobility` toe, zoals vóór spec 10."""
     own_pawns = int(board.pieces(chess.PAWN, color))
     king, enemy_king = board.king(color), board.king(not color)
     f = dict.fromkeys(EG_KEYS, 0.0)
@@ -74,8 +81,6 @@ def _terms(board: Board, color: bool) -> dict[str, float]:
     pf = _pawn_features(board, color)
     f["doubled"], f["backward"] = pf["doubled"], pf["backward"]
     f["isolated"] = pf["isolated"] + pf["isolated_queenside"]
-    pieces = _pieces_features(board, color)
-    f["mobility"] = sum(cfg.MG_WEIGHTS[k] * v for k, v in pieces.items() if k.startswith("mob_"))
     rooks = board.pieces(chess.ROOK, color)
     f["rook_seventh"] = sum(_rel_rank(r, color) == 6 for r in rooks)
     for sq in _passed_pawns(board, color):
@@ -90,15 +95,24 @@ def _terms(board: Board, color: bool) -> dict[str, float]:
         f["king_near_passed"] += 7 - chess.square_distance(king, sq)
         x = chess.square_file(sq)
         f["rook_behind"] += sum(chess.square_file(rk) == x and _rel_rank(rk, color) < r for rk in rooks)
+    if full_set() if full is None else full:
+        # shortcut: vaste gewichten uit de config (v0), zodat data en spel gelijk rekenen; vóór spec 10 waren het de actieve MG_WEIGHTS
+        mob = _mobility_features(board, color)
+        f["mobility"] = sum(cfg.MG_DEFAULT[0][k] * v for k, v in mob.items() if k.startswith("mob_"))
     return f
 
 
 def eg_weights() -> dict[str, float]:
-    """Gewicht per kenmerk uit `_terms` (gelezen uit de config op het moment van de aanroep)."""
-    return {"material": 1.0, "king_centre": cfg.EG_KING_CENTRE, "doubled": cfg.EG_DOUBLED,
-            "isolated": cfg.EG_ISOLATED, "backward": cfg.EG_BACKWARD, "mobility": cfg.EG_MOBILITY_FACTOR,
+    """Gewicht per kenmerk uit `_terms` (gelezen uit de config op het moment van de aanroep; met een NNUE uit dat bestand)."""
+    if cfg.EG_WEIGHTS is not None:
+        return dict(cfg.EG_WEIGHTS)
+    w = {"material": 1.0, "king_centre": cfg.EG_KING_CENTRE, "doubled": cfg.EG_DOUBLED,
+            "isolated": cfg.EG_ISOLATED, "backward": cfg.EG_BACKWARD,
             "rook_seventh": cfg.EG_ROOK_SEVENTH, "passed": 1.0, "king_near_passed": cfg.EG_KING_NEAR_PASSED,
             "rook_behind": cfg.EG_ROOK_BEHIND_PASSED}
+    if full_set():
+        w["mobility"] = cfg.EG_MOBILITY_FACTOR
+    return w
 
 
 def endgame_features(board: Board, color: bool) -> dict[str, float]:
@@ -143,24 +157,31 @@ def _scale(board: Board) -> float:
     return 1.0
 
 
-def evaluate_endgame(board: Board) -> float:
-    """Waarde in centipion vanuit de speler aan zet."""
+def evaluate_endgame(board: Board, kop_eg: float = 0.0) -> float:
+    """Waarde in centipion vanuit de speler aan zet: (lin_eg + kop_eg + mop-up) * schaal + herhaling (spec 10)."""
     if insufficient_material(board):
         return 0.0
     me, opp = board.turn, not board.turn
-    score = _general(board, me) - _general(board, opp) + _mopup(board, me) - _mopup(board, opp) + cfg.EG_TEMPO
+    score = _general(board, me) - _general(board, opp) + _mopup(board, me) - _mopup(board, opp) + cfg.EG_TEMPO + kop_eg
     score *= _scale(board)
     if board.is_repetition(2):  # een herhaalde stelling: de winnende kant mijdt hem, de verliezende zoekt hem
         score += -cfg.EG_REPETITION_WINNING if score > 0 else cfg.EG_REPETITION_LOSING if score < 0 else 0
     return score
 
 
-def evaluate_game(board: Board) -> float:
-    """Middenspel en eindspel ingeblend naar de fasewaarde (stateloos, dus zonder hysterese)."""
+def blend(board: Board) -> float:
+    """p in de menging: 0 = alleen middenspel (fase >= EG_BLEND_FROM), 1 = alleen eindspel (fase <= EG_BLEND_TO)."""
     p = (cfg.EG_BLEND_FROM - phase_value(board)) / (cfg.EG_BLEND_FROM - cfg.EG_BLEND_TO)
-    p = min(1.0, max(0.0, p))
+    return min(1.0, max(0.0, p))
+
+
+def evaluate_game(board: Board) -> float:
+    """Middenspel en eindspel ingeblend naar de fasewaarde (stateloos, dus zonder hysterese).
+    Met een NNUE (spec 10) worden beide koppen één keer berekend en aan hun fase doorgegeven."""
+    p = blend(board)
+    kop_mg, kop_eg = cfg.MG_NNUE.heads(board) if cfg.MG_NNUE is not None else (0.0, 0.0)
     if p == 0.0:
-        return evaluate_middlegame(board)
+        return evaluate_middlegame(board, kop_mg)
     if p == 1.0:
-        return evaluate_endgame(board)
-    return (1 - p) * evaluate_middlegame(board) + p * evaluate_endgame(board)
+        return evaluate_endgame(board, kop_eg)
+    return (1 - p) * evaluate_middlegame(board, kop_mg) + p * evaluate_endgame(board, kop_eg)

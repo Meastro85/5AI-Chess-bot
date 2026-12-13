@@ -70,6 +70,13 @@ def parse_args(argv=None):
     p.add_argument("--mg-gewichten", default=None, metavar="PAD",
                    help="vastgezette middenspelgewichten uit ticket 13 (data/gewichten/mg_weights_v<n>.json); "
                         "standaard actief.json, 'geen' = beginwaarden (v0)")
+    p.add_argument("--nnue", default=None, metavar="PAD",
+                   help="spec 10: evaluatiemodel heuristiek + NNUE (data/gewichten/nnue_v<n>.json); standaard die uit "
+                        "actief.json, 'geen' = zonder NNUE")
+    p.add_argument("--safety-margin", type=float, default=None, metavar="PIONNEN",
+                   help="spec 10: SAFETY_MARGIN in de opening (max. verlies in pionnen t.o.v. de beste zet), om te kalibreren")
+    p.add_argument("--mg-volledig", action="store_true",
+                   help="middenspel met alle 23 kenmerken: de bot van vóór spec 10, als basislijn (samen met --nnue geen)")
     p.add_argument("--mg-correctie", default=None, metavar="PAD",
                    help="MLP-correctie uit ticket 13 fase 2a (data/gewichten/mg_correctie_2a_v<n>.json), getraind op "
                         "dezelfde lineaire gewichten; standaard die uit actief.json, 'geen' = zonder correctie")
@@ -146,6 +153,18 @@ def main(argv=None) -> int:
         heuristics_config.load_mg_weights(args.mg_gewichten)
         heuristics_config.load_mg_correction("geen")  # de correctie en het cnn in actief.json horen bij andere gewichten
         heuristics_config.load_mg_cnn("geen")
+    if args.nnue:
+        os.environ["FIVEAICHESS_NNUE"] = args.nnue  # workers lezen dit bij het importeren
+        if args.nnue == "geen":
+            heuristics_config.MG_NNUE = heuristics_config.MG_NNUE_FILE = heuristics_config.EG_WEIGHTS = None
+        else:
+            heuristics_config.load_nnue(args.nnue)
+    if args.safety_margin is not None:
+        os.environ["FIVEAICHESS_SAFETY_MARGIN"] = str(args.safety_margin)  # workers lezen dit bij het importeren
+        heuristics_config.SAFETY_MARGIN = args.safety_margin
+    if args.mg_volledig:
+        os.environ["FIVEAICHESS_MG_VOLLEDIG"] = "1"
+        heuristics_config.MG_FULL = True
     if args.mg_correctie:
         os.environ["FIVEAICHESS_MG_CORRECTIE"] = args.mg_correctie
         heuristics_config.load_mg_correction(args.mg_correctie)
@@ -175,8 +194,14 @@ def main(argv=None) -> int:
     if args.bot_opening:
         bot_mode += f", met openingsheuristic (wit: {','.join(heuristics_config.WHITE_PROFILES)}; zwart tegen e4: {','.join(heuristics_config.BLACK_VS_E4)})"
     mg_file = heuristics_config.MG_WEIGHTS_FILE  # ook als het uit actief.json komt
-    if mg_file:
+    if mg_file and not heuristics_config.MG_NNUE_FILE:  # met een NNUE komen de gewichten uit dat bestand
         bot_mode += f", middenspelgewichten {Path(mg_file).name}"
+    if args.safety_margin is not None:
+        bot_mode += f", SAFETY_MARGIN {args.safety_margin}"
+    if heuristics_config.MG_FULL:
+        bot_mode += ", middenspel met 23 kenmerken (vóór spec 10)"
+    if heuristics_config.MG_NNUE_FILE:
+        bot_mode += f", met NNUE {Path(heuristics_config.MG_NNUE_FILE).name} (gewichten mg en eg uit dat bestand)"
     corr_file = heuristics_config.MG_CORRECTION_FILE
     cnn_file = heuristics_config.MG_CNN_FILE
     if cnn_file:

@@ -10,7 +10,6 @@ from fiveaichess.agents.agent import Agent
 from fiveaichess.heuristics import config as heuristics_config
 from fiveaichess.heuristics.endgame import phase_value
 from fiveaichess.heuristics.opening import is_opening, ply, rank_moves
-from fiveaichess.utilities.material_utility import MaterialUtility
 from fiveaichess.utilities.utility import Utility
 
 MATE_SCORE = 10_000  # veel groter dan elke materiaalwaarde
@@ -313,10 +312,9 @@ class ChessAgent(Agent):
     # -------------------------------------------------------------- opening
     def _safe_moves(self, board: Board) -> set[Move]:
         """Zetten die na 2 plies (met quiescence) niet meer dan SAFETY_MARGIN
-        pion kosten dan de beste zet. Geen opstellingsbonus mag een stuk weggeven."""
+        pion kosten dan de beste zet. Geen opstellingsbonus mag een stuk weggeven.
+        Spec 10: met de volledige evaluatie van de bot (self.utility), niet meer met alleen materiaal."""
         sign = 1 if board.turn == chess.WHITE else -1
-        # veiligheid = alleen materiaal, ook als de zoeker een positionele evaluatie gebruikt
-        utility, self.utility = self.utility, MaterialUtility()
         quiescence, self.use_quiescence = self.use_quiescence, True
         try:
             values = {}
@@ -326,7 +324,6 @@ class ChessAgent(Agent):
                 board.pop()
         finally:
             self.use_quiescence = quiescence
-            self.utility = utility
         best = max(values.values())
         return {m for m, v in values.items() if v >= best - heuristics_config.SAFETY_MARGIN}
 

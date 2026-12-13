@@ -24,7 +24,7 @@ CASTLE_BEFORE_PLY = 14  # doel 5: rokade vóór ply 14
 WHITE_PROFILES = ("english", "italian")  # als wit kiest de bot bij zet 1 willekeurig een profiel
 BLACK_VS_E4 = ("italian", "caro", "french", "sicilian")  # als zwart tegen 1.e4: ...e5, ...c6, ...e6 of ...c5
 EQUAL_TOLERANCE = 0.25  # zetten binnen deze marge van de beste score zijn gelijk (willekeur)
-SAFETY_MARGIN = 0.5  # veiligheid: max. verlies (pionnen) t.o.v. de beste zet na 2 plies
+SAFETY_MARGIN = float(os.getenv("FIVEAICHESS_SAFETY_MARGIN", "0.5"))  # veiligheid: max. verlies (pionnen) t.o.v. de beste zet na 2 plies; spec 10: te kalibreren
 
 # --- algemene features (per kleur, na de zet)
 GENERAL = {
@@ -149,6 +149,10 @@ MG_WEIGHTS = {
     "doubled": -12, "isolated": -15, "isolated_queenside": -12, "backward": -10, "passed": 1.0, "chain": 5,
 }
 MG_KING_KEYS = ("shield", "shield_missing", "king_open_file", "king_attack", "king_center", "king_defenders")
+# spec 10: de 15 kenmerken die zonder attacks_mask per stuk te berekenen zijn (de rest gaat naar de NNUE)
+MG_CHEAP_KEYS = ("material", "bishop_pair", "pst", "bad_knight", "bad_rook", "doubled", "isolated", "isolated_queenside",
+                 "backward", "passed", "chain", "shield", "shield_missing", "king_open_file", "king_center")
+MG_FULL_KEYS = tuple(MG_WEIGHTS)  # spec 11: alle 23 kenmerken (de heuristiek van vóór spec 10)
 MG_WEIGHTS = MappingProxyType(MG_WEIGHTS)  # alleen-lezen: de gewichten veranderen nooit tijdens het spelen
 
 
@@ -157,7 +161,8 @@ MG_CORRECTION = None       # (rijen, bias, uit) van de MLP-correctie van ticket 
 MG_CORRECTION_FILE = None
 MG_CNN = None              # CnnNet van ticket 13 fase 2b (alleen de diepte-uitvoer), of None
 MG_CNN_FILE = None
-MG_CNN_EVAL = os.getenv("FIVEAICHESS_MG_CNN_EVAL") == "1"  # cnn ook als evaluatie in elk blad (traag: ~2 ms per stelling)
+MG_CNN_EVAL = os.getenv("FIVEAICHESS_MG_CNN_EVAL") == "1"
+MG_FULL = os.getenv("FIVEAICHESS_MG_VOLLEDIG") == "1"  # middenspel met alle 23 kenmerken: de bot van vóór spec 10 (basislijn)  # cnn ook als evaluatie in elk blad (traag: ~2 ms per stelling)
 COMPLEXITY_MIN, COMPLEXITY_MAX = 0.5, 2.0  # grenzen van de tijdsfactor uit de diepteschatting (te kalibreren met play_match)
 ACTIEF_POINTER = Path(__file__).resolve().parents[2] / "data" / "gewichten" / "actief.json"
 
@@ -241,7 +246,8 @@ def load_mg_cnn(path) -> None:
         raise ValueError(f"{path}: geen cnn (model is '{data['model']}'); verwijs naar een mg_cnn_v<n>.json")
     if not data["meta"].get("diepte_mediaan"):
         raise ValueError(f"{path}: geen diepte_mediaan in meta: dit cnn is zonder diepte-labels getraind en kan de tijd niet sturen")
-    _check_line(path, data)
+    if MG_CNN_EVAL:  # alleen de cp-correctie hoort bij een lineaire lijn; de diepteschatting niet (spec 10: alleen de tijd)
+        _check_line(path, data)
     from fiveaichess.heuristics.netwerk import CnnNet  # numpy pas hier nodig
     MG_CNN, MG_CNN_FILE = CnnNet(data), str(path)
 
@@ -314,7 +320,13 @@ def weights_file_to_load(pointer=ACTIEF_POINTER) -> str | None:
     if not pointer.is_file():
         return None
     try:
-        return str(pointer.parent / _pointer_name(_read_json(pointer), "lineair", "mg"))
+        data = _read_json(pointer)
+        name = _pointer_name(data, "lineair", "mg")
+        if name:
+            return str(pointer.parent / name)
+        if data.get("nnue"):  # spec 10: de gewichten komen dan uit het nnue-bestand
+            return None
+        raise ValueError("geen lineair en geen nnue")
     except (AttributeError, TypeError, ValueError) as e:
         raise ValueError(f'{pointer}: verwacht {{"lineair": "mg_lineair_v<n>.json"}}') from e
 
@@ -356,7 +368,6 @@ EG_KING_NEAR_PASSED = 10  # per stap dichterbij (afstand 7 min de afstand)
 EG_ROOK_BEHIND_PASSED = 30
 EG_ROOK_SEVENTH = 30
 EG_DOUBLED, EG_ISOLATED, EG_BACKWARD = -15, -20, -15
-EG_MOBILITY_FACTOR = 0.5  # van het middenspelgewicht
 EG_MOPUP_EDGE = 10  # per stap dat de verliezende koning verder van het midden staat
 EG_MOPUP_KINGS = 10  # per stap dat de koningen dichter bij elkaar staan (spec: 4; met 4 won de bot K+T niet betrouwbaar op diepte 3)
 EG_OPPOSITE_BISHOPS = 0.3  # schaal bij lopers van ongelijke kleur (0,5 bij twee of meer pionnen verschil)
@@ -364,3 +375,57 @@ EG_OPPOSITE_BISHOPS_2PAWNS = 0.5
 EG_QUEEN_VS_PAWN = 0.2  # dame tegen pion op de 7e rij (a, c, f, h) met de verdedigende koning ernaast
 EG_REPETITION_WINNING = 30  # straf voor de kant die wint bij een herhaalde stelling
 EG_REPETITION_LOSING = 20  # bonus voor de kant die verliest
+EG_MOBILITY_FACTOR = 0.5  # spec 11: gewicht van de eindspelmobiliteit (alleen met de volledige kenmerkset)
+
+
+# --- spec 10: evaluatiemodel heuristiek + NNUE (nnue_v<n>.json). Staat het in actief.json (sleutel "nnue") of in
+# FIVEAICHESS_NNUE, dan komen de lineaire gewichten (mg en eg) uit dat bestand en telt de NNUE in elk blad mee.
+MG_NNUE = None        # NnueNet, of None (alleen de heuristiek)
+MG_NNUE_FILE = None
+EG_WEIGHTS = None     # gewicht per eindspelkenmerk uit het nnue-bestand, of None (de EG_*-waarden hierboven)
+NNUE_SET = None       # "goedkoop" (spec 10) of "volledig" (spec 11): welke kenmerken het geladen nnue-bestand gebruikt
+NNUE_MG_NAMES = MG_CHEAP_KEYS + ("tempo",)
+NNUE_EG_NAMES = ("material", "king_centre", "doubled", "isolated", "backward", "rook_seventh", "passed",
+                 "king_near_passed", "rook_behind", "tempo")
+NNUE_SETS = {"goedkoop": (NNUE_MG_NAMES, NNUE_EG_NAMES),
+             "volledig": (MG_FULL_KEYS + ("tempo",), NNUE_EG_NAMES[:-1] + ("mobility", "tempo"))}
+
+
+def load_nnue(path) -> None:
+    """Laad nnue_v<n>.json: de NNUE en de bevroren lineaire gewichten. Vereist numpy."""
+    global MG_NNUE, MG_NNUE_FILE, MG_WEIGHTS, MG_TEMPO, EG_WEIGHTS, EG_TEMPO, NNUE_SET
+    data = read_model(path)
+    if data["model"] != "nnue":
+        raise ValueError(f"{path}: geen nnue (model is '{data['model']}'); verwijs naar een nnue_v<n>.json")
+    names = (tuple(data["kenmerken_mg"]), tuple(data["kenmerken_eg"]))
+    kind = next((k for k, v in NNUE_SETS.items() if v == names), None)
+    if kind is None:
+        raise ValueError(f"{path}: de kenmerken komen niet overeen met een kenmerkset ({', '.join(NNUE_SETS)})")
+    from fiveaichess.heuristics.nnue import NnueNet
+    net = NnueNet(data)  # eerst het net: faalt numpy, dan blijven de gewichten zoals ze waren
+    mg, eg = data["gewichten_mg"], data["gewichten_eg"]
+    MG_WEIGHTS = MappingProxyType({**MG_WEIGHTS, **{k: mg[k] for k in names[0][:-1]}})  # goedkoop: de 8 dure ongebruikt
+    MG_TEMPO, EG_TEMPO = mg["tempo"], eg["tempo"]
+    EG_WEIGHTS = MappingProxyType({k: eg[k] for k in names[1][:-1]})
+    MG_NNUE, MG_NNUE_FILE, NNUE_SET = net, str(path), kind
+
+
+def nnue_file_to_load(pointer=ACTIEF_POINTER) -> str | None:
+    """Welke NNUE geldt: FIVEAICHESS_NNUE ("geen" = geen), dan actief.json; niet bij eigen middenspelgewichten."""
+    env = os.getenv("FIVEAICHESS_NNUE")
+    if env:
+        return None if env == "geen" else env
+    pointer = Path(pointer)
+    if os.getenv("FIVEAICHESS_MG_WEIGHTS") or not pointer.is_file():
+        return None
+    name = _pointer_name(_read_json(pointer), "nnue")
+    return str(pointer.parent / name) if name else None
+
+
+if nnue_file_to_load():
+    try:
+        load_nnue(nnue_file_to_load())
+    except ImportError:  # zoals bij het cnn: zonder numpy speelt de bot met de heuristiek alleen (koppen = 0)
+        print("waarschuwing: numpy ontbreekt, de NNUE wordt niet gebruikt (pip install numpy)", file=sys.stderr)
+    except (OSError, ValueError) as e:
+        print(f"waarschuwing: NNUE niet geladen, de bot speelt met de heuristiek alleen: {e}", file=sys.stderr)

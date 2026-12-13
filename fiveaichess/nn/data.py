@@ -98,3 +98,56 @@ class MiddlegameBoardDataset(Dataset):
     def __getitem__(self, idx):
         board, features, mirrored = self.data
         return (board[idx].float(), features[idx], mirrored[idx].float()), self.targets[idx]
+
+
+class NnueDataset(Dataset):
+    """Rijen van `nnue_klaar.csv` (spec 10) met `deel` == part, vanuit de speler aan zet.
+
+    `data` = (mg (n, 16), eg (n, 10), extra (n, 4) = p, schaal, mopup, onvoldoende, zet (n, 32), ander (n, 32)) en
+    `targets` = cp_zet (n, 1). De koningsschaal zit al in de koningskolommen van mg, zoals in `_weighted`:
+    lin_mg = w . (s * f). zet en ander zijn de NNUE-inputs uit de FEN (int16, aangevuld met PAD tot 32).
+    Na de eerste keer staat alles in `<csv>.<deel>.pt` naast het csv-bestand.
+    Spec 11: de kolommen (`mg_names`, `eg_names`) komen uit de kop van de csv, dus elke kenmerkset werkt.
+    """
+
+    def __init__(self, path, part: str):
+        with open(path, newline="", encoding="utf-8") as f:
+            header = next(csv.reader(f))
+        self.mg_names = tuple(c for c in header if c.startswith("mg_"))
+        self.eg_names = tuple(c for c in header if c.startswith("eg_"))
+        cache = Path(path).with_suffix(f".{part}.pt")
+        if cache.is_file() and cache.stat().st_mtime >= Path(path).stat().st_mtime:
+            saved = torch.load(cache, weights_only=True)
+            self.data, self.targets = tuple(saved["data"]), saved["targets"]
+            return
+        import numpy as np
+        from array import array
+        from fiveaichess.heuristics.nnue import PAD, indices
+        NNUE_MG, NNUE_EG = self.mg_names, self.eg_names
+        king = [k[3:] in cfg.MG_KING_KEYS for k in NNUE_MG]  # tempo is geen koningskenmerk
+        mg, eg, extra, cp = array("f"), array("f"), array("f"), array("f")  # 4 bytes per getal, geen python-lijsten
+        zet, ander = array("h"), array("h")
+        with open(path, newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                if r["deel"] != part:
+                    continue
+                s = float(r["koningsschaal"])
+                mg.extend(float(r[k]) * (s if is_king else 1.0) for k, is_king in zip(NNUE_MG, king))
+                eg.extend(float(r[k]) for k in NNUE_EG)
+                extra.extend(float(r[k]) for k in ("p", "schaal", "mopup", "onvoldoende"))
+                cp.append(float(r["cp_zet"]))
+                for out, idx in zip((zet, ander), indices(chess.Board(r["fen"]))):
+                    out.extend(idx + [PAD] * (32 - len(idx)))
+        if not cp:
+            raise ValueError(f"{path}: geen rijen met deel '{part}'")
+        t = lambda a, n, dt: torch.from_numpy(np.frombuffer(a, dtype=dt).reshape(-1, n).copy())  # noqa: E731
+        self.data = (t(mg, len(NNUE_MG), np.float32), t(eg, len(NNUE_EG), np.float32), t(extra, 4, np.float32),
+                     t(zet, 32, np.int16), t(ander, 32, np.int16))
+        self.targets = t(cp, 1, np.float32)
+        torch.save({"data": list(self.data), "targets": self.targets}, cache)
+
+    def __len__(self):
+        return len(self.targets)
+
+    def __getitem__(self, idx):
+        return tuple(d[idx] for d in self.data), self.targets[idx]

@@ -7,25 +7,31 @@ from datetime import datetime
 from pathlib import Path
 
 FORMAT = 2
-MODELLEN = ("lineair", "mlp", "cnn")
+MODELLEN = ("lineair", "mlp", "cnn", "nnue")
 SLEUTELS = ("formaat", "model", "versie", "vorige", "kenmerken", "scale", "gewichten", "lagen", "uitvoer",
             "hyperparameters", "resultaat", "meta")
+SLEUTELS_NNUE = ("formaat", "model", "versie", "vorige", "invoer", "kenmerken_mg", "gewichten_mg", "kenmerken_eg",
+                 "gewichten_eg", "lagen", "uitvoer", "hyperparameters", "resultaat", "meta")
+
+
+def _stem(model: str) -> str:
+    return "nnue" if model == "nnue" else f"mg_{model}"  # spec 10: nnue_v<n>.json
 
 
 def next_path(folder, model: str) -> tuple[Path, int]:
-    """Het eerstvolgende vrije mg_<model>_v<n>.json in de map."""
+    """Het eerstvolgende vrije mg_<model>_v<n>.json (nnue_v<n>.json) in de map."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     n = 1
-    while (folder / f"mg_{model}_v{n}.json").exists():
+    while (folder / f"{_stem(model)}_v{n}.json").exists():
         n += 1
-    return folder / f"mg_{model}_v{n}.json", n
+    return folder / f"{_stem(model)}_v{n}.json", n
 
 
 def latest(folder, model: str) -> Path | None:
     """De hoogste bestaande versie van dit model, of None (= eerste run: start vanaf de config)."""
     path, n = next_path(folder, model)
-    return None if n == 1 else path.with_name(f"mg_{model}_v{n - 1}.json")
+    return None if n == 1 else path.with_name(f"{_stem(model)}_v{n - 1}.json")
 
 
 def write_model(folder, model: str, body: dict, meta: dict, vorige: str | None = None) -> Path:
@@ -33,8 +39,8 @@ def write_model(folder, model: str, body: dict, meta: dict, vorige: str | None =
     assert model in MODELLEN, model
     meta = dict(meta)
     path, n = next_path(folder, model)
-    data = {"formaat": FORMAT, "model": model, "versie": n, "vorige": vorige, "scale": None, "lagen": [],
-            "uitvoer": ["cp"], **body,
+    base = {} if model == "nnue" else {"scale": None, "lagen": [], "uitvoer": ["cp"]}
+    data = {"formaat": FORMAT, "model": model, "versie": n, "vorige": vorige, **base, **body,
             "hyperparameters": meta.pop("hyperparameters", {}), "resultaat": meta.pop("resultaat", {}),
             "meta": {"datum": datetime.now().isoformat(timespec="seconds"), **meta}}
     check(data)
@@ -44,7 +50,7 @@ def write_model(folder, model: str, body: dict, meta: dict, vorige: str | None =
 
 
 def check(data: dict) -> None:
-    missing = [k for k in SLEUTELS if k not in data]
+    missing = [k for k in (SLEUTELS_NNUE if data.get("model") == "nnue" else SLEUTELS) if k not in data]
     if missing or data["model"] not in MODELLEN or data["formaat"] != FORMAT:
         raise ValueError(f"geen geldig netwerkbestand (formaat {FORMAT}): ontbrekend {missing}, model {data.get('model')}")
 

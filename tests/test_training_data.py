@@ -78,7 +78,7 @@ def test_prepare_filters_adds_tempo_and_reproduces_the_evaluation(tmp_path):
     assert len({r["deel"] for r in out}) == 1  # één groep, dus één deel
     for r in out:
         assert int(r["tempo"]) == (1 if r["aan_zet"] == "w" else -1)
-        white_value = sum(cfg.MG_WEIGHTS[k] * float(r[k]) for k in COLUMNS["middenspel"]) + cfg.MG_TEMPO * int(r["tempo"])
+        white_value = sum(cfg.MG_WEIGHTS[k] * float(r[k]) for k in cfg.MG_CHEAP_KEYS) + cfg.MG_TEMPO * int(r["tempo"])
         board = chess.Board(r["fen"])
         expected = evaluate_middlegame(board) * (1 if board.turn == chess.WHITE else -1)
         assert white_value == pytest.approx(expected)
