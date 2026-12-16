@@ -1,9 +1,12 @@
+import time
 from pathlib import Path
 
 import chess
 
 from fiveaichess.agents.agent import Agent
+from fiveaichess.diepte_log import DepthLog, source_of
 from fiveaichess.heuristics import config as heuristics_config
+from fiveaichess.match import game_phase
 
 
 class UCIEngine():
@@ -13,6 +16,13 @@ class UCIEngine():
     def __init__(self, agent: Agent) -> None:
         self.agent = agent
         self.option_definitions = getattr(agent, 'option_definitions', self.option_definitions)
+        # De tegenstander kan de GUI niet doorgeven via het protocol, tenzij ze 'UCI_Opponent' stuurt; 'Tegenstander' is vrije
+        # tekst die je zelf in de engine-opties invult. Beide komen in het logboek (zie fiveaichess/diepte_log.py).
+        self.option_definitions = {**self.option_definitions,
+                                   'Tegenstander': {'type': 'string', 'default': '<empty>'},
+                                   'UCI_Opponent': {'type': 'string', 'default': '<empty>'}}
+        self._opponents = {'Tegenstander': '', 'UCI_Opponent': ''}
+        self.depth_log = DepthLog()  # zoekdiepte per zet, voor later (zie fiveaichess/diepte_log.py)
         self.options = {
             name: definition['default']
             for name, definition in self.option_definitions.items()
@@ -29,13 +39,13 @@ class UCIEngine():
             match input_val:
 
                 case ['uci']:
-                    files = [f for f in (heuristics_config.MG_NNUE_FILE, heuristics_config.MG_WEIGHTS_FILE, heuristics_config.MG_CORRECTION_FILE, heuristics_config.MG_CNN_FILE) if f]
-                    print(f'id name {self.agent.name}' + (f' ({" + ".join(Path(f).stem for f in files)})' if files else ''))
+                    print(f'id name {self._id_name()}')
                     print(f'id author {self.agent.author}')
                     self.declare_options()
                     print('uciok')
 
                 case ['setoption', 'name', name]:
+                    self._remember_opponent(name, '')
                     if name in self.option_definitions:
                         definition = self.option_definitions[name]
                         match definition['type']:
@@ -46,7 +56,9 @@ class UCIEngine():
                                 self.options[name] = definition['default']
                                 self._notify_option(name, self.options[name])
 
-                case ['setoption', 'name', name, 'value', value]:
+                case ['setoption', 'name', name, 'value', *value_parts]:
+                    value = ' '.join(value_parts)  # ook waarden met spaties (bv. UCI_Opponent)
+                    self._remember_opponent(name, value)
                     if name in self.option_definitions:
                         definition = self.option_definitions[name]
                         match definition['type']:
@@ -79,13 +91,43 @@ class UCIEngine():
                     it = iter(args)
                     known_keys = {'wtime', 'btime', 'winc', 'binc', 'movestogo', 'depth', 'nodes', 'mate', 'movetime'}
                     constraints = {key: int(next(it)) for key in it if key in known_keys}
-                    print(f'bestmove {self.agent.calculate_move(board, constraints)}')
+                    t0 = time.perf_counter()
+                    move = self.agent.calculate_move(board, constraints)
+                    self._report(board, move, constraints, time.perf_counter() - t0)
+                    print(f'bestmove {move}')
 
                 case ['gameover', result]:
                     self._finish_game(result)
 
                 case ['quit']:
                     break
+
+    def _id_name(self) -> str:
+        files = [f for f in (heuristics_config.MG_NNUE_FILE, heuristics_config.MG_WEIGHTS_FILE, heuristics_config.MG_CORRECTION_FILE, heuristics_config.MG_CNN_FILE) if f]
+        return f'{self.agent.name}' + (f' ({" + ".join(Path(f).stem for f in files)})' if files else '')
+
+    def _remember_opponent(self, name: str, value: str) -> None:
+        if name in self._opponents:
+            self._opponents[name] = '' if value in ('', '<empty>') else value
+
+    def _opponent_name(self) -> str:
+        """Handmatig ingevulde 'Tegenstander' gaat voor; anders 'UCI_Opponent' (formaat: titel elo computer|human naam)."""
+        if self._opponents['Tegenstander']:
+            return self._opponents['Tegenstander']
+        parts = self._opponents['UCI_Opponent'].split()
+        if len(parts) >= 4:
+            elo = f' (elo {parts[1]})' if parts[1].isdigit() else ''
+            return ' '.join(parts[3:]) + elo
+        return self._opponents['UCI_Opponent']
+
+    def _report(self, board: chess.Board, move: chess.Move, constraints: dict, elapsed: float) -> None:
+        """Meld de diepte aan de GUI (info-regels vóór bestmove) en noteer ze in het logboek."""
+        depth = getattr(self.agent, 'last_depth', 0)
+        if not depth:
+            return
+        print(f'info depth {depth} nodes {getattr(self.agent, "nodes", 0)} time {int(elapsed * 1000)} pv {move}')
+        print(f'info string {game_phase(board)}, diepte {depth}, bron {source_of(self.agent)}', flush=True)
+        self.depth_log.log(board, move, self.agent, constraints, elapsed, self._opponent_name(), self._id_name())
 
     def _notify_option(self, name: str, value: object) -> None:
         set_option = getattr(self.agent, 'set_option', None)

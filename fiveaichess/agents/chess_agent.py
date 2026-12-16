@@ -77,6 +77,8 @@ class ChessAgent(Agent):
         self.rng = random.Random(seed)  # vaste seed = herhaalbare keuzes
         self.nodes = 0  # aantal minimax-aanroepen in de laatste calculate_move
         self.last_depth = 0  # laatst volledig afgewerkte diepte
+        self.last_from_opening = False  # laatste zet kwam uit de openingsheuristiek (diepte = veiligheidscontrole)
+        self.last_mate_found = False  # iteratieve verdieping stopte vroeg omdat er een gedwongen mat gevonden was
         self._last_root_score: float | None = None
         self._deadline: float | None = None
         # per instantie, zodat de standaardwaarde de ingestelde diepte is
@@ -106,11 +108,15 @@ class ChessAgent(Agent):
         self.transposition_table.clear()
         self.tt_hits = 0
         self._last_root_score = None
+        self.last_from_opening = False
+        self.last_mate_found = False
 
         # De zettenlijst (move_stack) is nodig om de opening te vergrendelen; die
         # gaat verloren in de kopie hieronder, dus de opening wordt eerst beoordeeld.
         if self.use_opening and is_opening(board) and not self._can_claim_draw(board):
             self.nodes = 0
+            self.last_from_opening = True
+            self.last_depth = 2  # _safe_moves: 2 plies (+ quiescence) per kandidaatzet
             return self._opening_move(board.copy())
 
         # We werken op een kopie: een time-out midden in de zoekboom mag het
@@ -172,6 +178,7 @@ class ChessAgent(Agent):
             self.last_depth = depth
 
             if abs(score) >= MATE_SCORE:
+                self.last_mate_found = True
                 break  # gedwongen mat gevonden, dieper zoeken verandert niets
             t = time.perf_counter() - t0
             if deadline is not None and not self._next_depth_fits(t, t_prev, deadline - time.perf_counter()):
