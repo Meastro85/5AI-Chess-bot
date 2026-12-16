@@ -1,4 +1,4 @@
-r"""Hoeveel vindt de evaluatie elk stuk waard? Wit mist telkens één stuk in de beginstelling; zwart aan zet.
+"""Hoeveel vindt de evaluatie elk stuk waard? Wit mist telkens één stuk in de beginstelling; zwart aan zet.
 
     python scripts\toon_stukwaarden.py --nnue data\gewichten\nnue_v3.json
     python scripts\toon_stukwaarden.py --nnue geen --oud

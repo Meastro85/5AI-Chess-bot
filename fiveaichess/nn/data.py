@@ -1,8 +1,12 @@
 """Dataset voor het middenspelnetwerk (ticket 13), zoals HousesDataset in het deep learning-lab."""
+import copy
 import csv
+import json
+import warnings
 from pathlib import Path
 
 import chess
+import numpy as np
 import torch
 from torch.utils.data import Dataset
 
@@ -151,3 +155,67 @@ class NnueDataset(Dataset):
 
     def __getitem__(self, idx):
         return tuple(d[idx] for d in self.data), self.targets[idx]
+
+
+class NnueMemmapDataset(Dataset):
+    """Zoals NnueDataset, maar uit de map van `scripts/data_exporteer.py` (spec_datapipeline_300m): `.npy`-bestanden die
+    het besturingssysteem per blok inleest, dus zonder laadtijd en zonder RAM voor de hele set. `weights` (alleen train)
+    zijn de gewichten van de eindspelrijen; `Batches` herhaalt zo'n rij gemiddeld `gewicht` keer per epoch."""
+
+    block = 65536  # `Batches` leest en schudt in blokken van zoveel rijen: losse rijen uit 60 GB zijn te traag
+
+    def __init__(self, path, part: str):
+        meta = json.loads((Path(path) / "meta.json").read_text(encoding="utf-8"))
+        if not meta["rijen"][part]:
+            raise ValueError(f"{path}: geen rijen met deel '{part}'")
+        folder = Path(path) / part
+        self._bron = {}  # naam -> (pad, dtype, vorm, offset): `lees_rijen` leest daarmee rechtstreeks uit het bestand
+
+        def load(name):  # "r": alleen lezen. Windows rekent een schrijfbare ("c") mapping van 30+ GB volledig mee als geheugen
+            with warnings.catch_warnings():  # (WinError 1450); torch waarschuwt dat de array niet schrijfbaar is, wij schrijven er nooit in
+                warnings.simplefilter("ignore")
+                mm = np.load(folder / f"{name}.npy", mmap_mode="r")
+                self._bron[name] = (folder / f"{name}.npy", mm.dtype, mm.shape, mm.offset)
+                return torch.from_numpy(mm)
+        self.mg_names, self.eg_names = tuple(meta["mg"]), tuple(meta["eg"])
+        self.data = tuple(load(n) for n in ("mg", "eg", "extra", "zet", "ander"))
+        self.targets = load("cp").float().unsqueeze(1)
+        self.weights = load("gewicht") if (folder / "gewicht.npy").is_file() else None
+
+    def lees_rijen(self, a: int, b: int) -> list:
+        """Rijen a tot b van mg, eg, extra, zet en ander met gewone bestandsleesacties (één aaneengesloten stuk per array).
+        Een memmap die 38 GB aflopen blijft in het werkgeheugen van het proces staan en laat Windows vastlopen op RAM en
+        schijf; gelezen bestandsdata komt in de gewone bestandscache, die het systeem zelf weer vrijgeeft."""
+        uit = []
+        for naam in ("mg", "eg", "extra", "zet", "ander"):
+            pad, dtype, vorm, offset = self._bron[naam]
+            rij = int(np.prod(vorm[1:], dtype=np.int64))
+            arr = np.fromfile(pad, dtype=dtype, count=(b - a) * rij, offset=offset + a * rij * dtype.itemsize)
+            uit.append(torch.from_numpy(arr.reshape((b - a,) + tuple(vorm[1:]))))
+        return uit
+
+    def head(self, n: int):
+        """De eerste n rijen (de rijen zijn geschud, dus een steekproef): voor schalen en tussentijdse metingen."""
+        new = copy.copy(self)
+        new.data, new.targets = tuple(d[:n] for d in self.data), self.targets[:n]
+        new.weights = None if self.weights is None else self.weights[:n]
+        return new
+
+    def __len__(self):
+        return len(self.targets)
+
+    def __getitem__(self, idx):
+        return tuple(d[idx] for d in self.data), self.targets[idx]
+
+
+def open_nnue(path, part: str):
+    """Een map van de nieuwe pipeline of een `nnue_klaar.csv`."""
+    return NnueMemmapDataset(path, part) if Path(path).is_dir() else NnueDataset(path, part)
+
+
+def val_middenspel(path) -> list[tuple[str, float]]:
+    """(fen, cp_zet) van de val-stellingen met p = 0, uit een memmap-map (voor de vergelijking met de oude modellen)."""
+    folder = Path(path) / "val"
+    fens = (folder / "fen.txt").read_text(encoding="utf-8").splitlines()
+    p, cp = np.load(folder / "extra.npy", mmap_mode="r")[:, 0], np.load(folder / "cp.npy", mmap_mode="r")
+    return [(fen, float(c)) for fen, pp, c in zip(fens, p, cp) if pp == 0.0]

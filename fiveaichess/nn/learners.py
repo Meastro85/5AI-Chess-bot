@@ -5,6 +5,8 @@ er is een optioneel L2-anker naar de beginwaarden en early stopping.
 """
 import os
 import math
+import queue
+import threading
 import time
 
 import torch
@@ -62,6 +64,8 @@ class EvalRegressionLearner:
         """`scheduler`: optioneel, bv. ReduceLROnPlateau; krijgt na elke epoch het validatieverlies."""
 
         self.model.to(device)
+        if isinstance(train_dataloader, Batches):
+            train_dataloader.device = device if torch.device(device).type != "cpu" else None
         w0 = None if self.w0 is None else self.w0.to(device)
         train_losses, valid_losses = [], []
 
@@ -81,9 +85,9 @@ class EvalRegressionLearner:
                 loss.backward()
                 self.optimizer.step()
 
-                train_loss += loss.item() * len(targets)
+                train_loss = train_loss + loss.detach() * len(targets)  # geen .item() per batch: dat laat de GPU telkens wachten
 
-            train_losses.append(train_loss / len(train_dataloader.dataset))
+            train_losses.append(float(train_loss) / len(train_dataloader.dataset))
             valid_losses.append(self._evaluate(valid_dataloader, device))
             lr = self.optimizer.param_groups[0]["lr"]  # de leersnelheid van deze epoch
             if scheduler is not None:
@@ -143,16 +147,81 @@ class Batches:
 
     def __init__(self, dataset: Dataset, batch_size: int, shuffle: bool = False):
         self.dataset, self.batch_size, self.shuffle = dataset, batch_size, shuffle
+        self.device = None  # `train` zet hier de GPU: een memmap-buffer gaat dan als geheel (fp16) naar de GPU en wordt daar gesneden
 
     def __len__(self):
         return math.ceil(len(self.dataset) / self.batch_size)
 
+    def _buffers(self, starts, seed: int, buffer_blocks: int = 8):
+        """Voor een memmap-dataset: per buffer 8 blokken die elk als één aaneengesloten stuk van schijf naar RAM gaan
+        (sequentieel lezen, dus snel), daarna worden de rijen in RAM geschud. Een rij met `weights` komt gemiddeld
+        `gewicht` keer voor (afgerond met kans). Levert (invoeren, doelen, volgorde) met rijnummers binnen de buffer."""
+        ds, n = self.dataset, len(self.dataset)
+        parts = ds.data if isinstance(ds.data, tuple) else (ds.data,)
+        gen = torch.Generator().manual_seed(seed)  # eigen generator: de thread raakt de globale seed niet aan
+        for i in range(0, len(starts), buffer_blocks):
+            spans = [(s, min(s + ds.block, n)) for s in starts[i:i + buffer_blocks].tolist()]
+            take = lambda t: torch.cat([t[a:b] for a, b in spans])  # noqa: E731  cat kopieert naar gewoon RAM
+            if hasattr(ds, "lees_rijen"):  # gewone leesacties i.p.v. een memmap door te lopen (zie `lees_rijen`)
+                gelezen = [ds.lees_rijen(a, b) for a, b in spans]
+                local = [torch.cat([g[k] for g in gelezen]) for k in range(len(parts))]
+            else:
+                local = [take(p) for p in parts]
+            targets = take(ds.targets)
+            idx = torch.arange(len(targets))
+            if ds.weights is not None:
+                w = take(ds.weights).float()
+                idx = idx.repeat_interleave(w.floor().long() + (torch.rand(len(idx), generator=gen) < w - w.floor()).long())
+            order = idx[torch.randperm(len(idx), generator=gen)]
+            if self.device is not None:  # snijden en naar float32 omzetten doet dan de GPU i.p.v. de CPU
+                local, targets, order = [t.to(self.device) for t in local], targets.to(self.device), order.to(self.device)
+            yield local, targets, order
+
+    @staticmethod
+    def _vooruit(bron, diepte: int = 1):
+        """Leest de volgende buffer in een thread terwijl de huidige getraind wordt (torch geeft de GIL vrij bij kopiëren).
+        RAM: hoogstens `diepte` + 2 buffers (~100 MB elk)."""
+        wachtrij, stop, EINDE = queue.Queue(maxsize=diepte), threading.Event(), object()
+
+        def zet(item):
+            while not stop.is_set():
+                try:
+                    return wachtrij.put(item, timeout=0.5)
+                except queue.Full:
+                    pass
+
+        def werk():
+            try:
+                for item in bron:
+                    if stop.is_set():
+                        return
+                    zet(item)
+                zet(EINDE)
+            except BaseException as fout:  # noqa: BLE001  de fout wordt in de trainlus opnieuw opgegooid
+                zet(fout)
+
+        threading.Thread(target=werk, daemon=True).start()
+        try:
+            while (item := wachtrij.get()) is not EINDE:
+                if isinstance(item, BaseException):
+                    raise item
+                yield item
+        finally:
+            stop.set()
+
     def __iter__(self):
-        n = len(self.dataset)
-        order = torch.randperm(n) if self.shuffle else torch.arange(n)  # randperm volgt torch.manual_seed
-        data = self.dataset.data
+        ds, n = self.dataset, len(self.dataset)
+        data = ds.data
         parts = data if isinstance(data, tuple) else (data,)
-        for start in range(0, n, self.batch_size):
-            idx = order[start:start + self.batch_size]
-            chunk = [p[idx].float() for p in parts]  # uint8-borden worden hier pas float
-            yield (chunk if len(chunk) > 1 else chunk[0]), self.dataset.targets[idx]
+        if self.shuffle and getattr(ds, "block", 0):
+            starts = torch.randperm(math.ceil(n / ds.block)) * ds.block  # volgt torch.manual_seed
+            seed = int(torch.randint(2 ** 31 - 1, (1,)))
+            buffers = self._vooruit(self._buffers(starts, seed))
+        else:
+            order = torch.randperm(n) if self.shuffle else torch.arange(n)
+            buffers = [(parts, ds.targets, order)]
+        for local, targets, order in buffers:
+            for start in range(0, len(order), self.batch_size):
+                idx = order[start:start + self.batch_size]
+                chunk = [p[idx].float() for p in local]  # uint8-borden worden hier pas float
+                yield (chunk if len(chunk) > 1 else chunk[0]), targets[idx]

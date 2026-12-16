@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fiveaichess.heuristics import config as cfg  # noqa: E402
 from fiveaichess.heuristics.endgame import eg_weights  # noqa: E402
 from fiveaichess.heuristics.gewichten_json import read_model  # noqa: E402
-from fiveaichess.nn.data import FEATURES, NnueDataset, encode_board  # noqa: E402
+from fiveaichess.nn.data import FEATURES, encode_board, open_nnue, val_middenspel  # noqa: E402
 from fiveaichess.nn.learners import Batches, EvalRegressionLearner  # noqa: E402
 from fiveaichess.nn.models import (CnnEvalModel, MlpEvalModel, NnueModel, load_weights_json,  # noqa: E402
                                    save_nnue)
@@ -42,13 +42,14 @@ OLD_MODELS = ("mg_lineair_v2.json", "mg_mlp_v1.json", "mg_cnn_v2.json")
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--data", default="data/dataset/nnue_klaar.csv")
+    p.add_argument("--data", default="data/dataset/nnue_klaar.csv",
+                   help="een nnue_klaar.csv of een map van scripts\\data_exporteer.py (memmap, voor de volledige dataset)")
     p.add_argument("--stap", choices=["lineair", "nnue"], required=True,
                    help="lineair: de heuristiek per fase; nnue: de NNUE op de bevroren heuristiek")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--batch-size", type=int, default=4096)
     p.add_argument("--lr", type=float, default=None, help="standaard 1e-2 (lineair) of 1e-3 (nnue)")
-    p.add_argument("--epochs", type=int, default=None, help="maximum, standaard 100 (lineair) of 60 (nnue)")
+    p.add_argument("--epochs", type=int, default=None, help="maximum, standaard 100 (lineair) of 60 (nnue); 0 = niet trainen, alleen de bewaarde leader meten en eventueel exporteren")
     p.add_argument("--patience", type=int, default=5, help="epochs zonder beter validatieverlies voor early stopping")
     p.add_argument("--lr-plateau", action="store_true",
                    help="leersnelheid / 10 na 2 epochs zonder beter validatieverlies (minimum 1e-5); standaard uit (spec: vast)")
@@ -58,6 +59,9 @@ def parse_args(argv=None):
                    help="lineair: kenmerken die niet meeleren, in beide fases (bv. material: een pion blijft 100 cp)")
     p.add_argument("--fractie", type=float, default=1.0,
                    help="train op een willekeurig deel (0 < f <= 1) van de trainrijen, voor een leercurve; val blijft volledig")
+    p.add_argument("--vergelijk", action="store_true",
+                   help="nnue: ook vergelijken met mg_lineair_v2, mg_mlp_v1 en mg_cnn_v2 op de val-stellingen met p = 0 "
+                        "(duurt lang: alle oude modellen rekenen ~2 M stellingen door); standaard uit")
     p.add_argument("--export", action="store_true", help="nnue: vastzetten in data/gewichten/nnue_v<n>.json")
     p.add_argument("--finale-test", action="store_true", help="nnue: ook de testset meten (één keer, op het einde)")
     args = p.parse_args(argv)
@@ -74,7 +78,8 @@ def parse_args(argv=None):
         p.error("--fractie is voor een leercurve: niet samen met --export of --finale-test")
     nnue = args.stap == "nnue"
     args.lr = args.lr or (1e-3 if nnue else 1e-2)
-    args.epochs = args.epochs or (60 if nnue else 100)
+    if args.epochs is None:
+        args.epochs = 60 if nnue else 100
     return args
 
 
@@ -138,8 +143,11 @@ def seen_positions(data_file: str) -> set[str] | None:
 def compare_old(args, learner, valid_dataset, device) -> dict:
     """Op de val-stellingen met p = 0 (het terrein van de oude middenspelmodellen): nieuw tegenover elk oud model,
     telkens zonder de stellingen die dat oude model zelf in train of val had (anders is het voordeel oneerlijk)."""
-    with open(args.data, newline="", encoding="utf-8") as f:
-        rows = [(r["fen"], float(r["cp_zet"])) for r in csv.DictReader(f) if r["deel"] == "val" and float(r["p"]) == 0.0]
+    if Path(args.data).is_dir():
+        rows = val_middenspel(args.data)
+    else:
+        with open(args.data, newline="", encoding="utf-8") as f:
+            rows = [(r["fen"], float(r["cp_zet"])) for r in csv.DictReader(f) if r["deel"] == "val" and float(r["p"]) == 0.0]
     mask = valid_dataset.data[2][:, 0] == 0.0
     data, target = tuple(d[mask] for d in valid_dataset.data), valid_dataset.targets[mask]
     assert len(rows) == len(target), "val-rijen en dataset lopen niet gelijk"
@@ -173,10 +181,12 @@ def main(argv=None) -> dict:
     print(f"rekenen op: {device}")
 
     ## DATA
-    train_dataset = NnueDataset(args.data, "train")
-    valid_dataset = NnueDataset(args.data, "val")
+    train_dataset = open_nnue(args.data, "train")
+    valid_dataset = open_nnue(args.data, "val")
     NNUE_MG, NNUE_EG = train_dataset.mg_names, train_dataset.eg_names  # de kenmerkset van deze data (spec 11)
-    if args.fractie < 1:  # een vaste willekeurige selectie (seed), zodat runs met dezelfde fractie vergelijkbaar zijn
+    if args.fractie < 1 and hasattr(train_dataset, "head"):  # memmap: de rijen zijn al geschud, dus de eerste fractie volstaat
+        train_dataset = train_dataset.head(max(1, round(args.fractie * len(train_dataset))))
+    elif args.fractie < 1:  # een vaste willekeurige selectie (seed), zodat runs met dezelfde fractie vergelijkbaar zijn
         keep = torch.randperm(len(train_dataset), generator=torch.Generator().manual_seed(args.seed))
         keep = keep[:max(1, round(args.fractie * len(train_dataset)))]
         train_dataset.data, train_dataset.targets = tuple(d[keep] for d in train_dataset.data), train_dataset.targets[keep]
@@ -184,6 +194,8 @@ def main(argv=None) -> dict:
           + f", val: {len(valid_dataset)}")
     train_dataloader = Batches(train_dataset, args.batch_size, shuffle=True)
     valid_dataloader = Batches(valid_dataset, args.batch_size)
+
+    meting = train_dataset.head(1_000_000) if hasattr(train_dataset, "head") else train_dataset  # memmap: een steekproef volstaat
 
     ## MODEL DEFINITION
     if nnue:
@@ -200,7 +212,7 @@ def main(argv=None) -> dict:
         model.freeze_linear()
         what = "Vorige: het model van --stap lineair (de koppen staan op nul):"
     else:
-        scale_mg, scale_eg = (x.std(dim=0) for x in train_dataset.data[:2])
+        scale_mg, scale_eg = (x.float().std(dim=0) for x in meting.data[:2])
         for scale in (scale_mg, scale_eg):
             scale[scale == 0] = 1.0  # een kolom die nooit verandert (tempo): niet delen door 0
         model = NnueModel(scale_mg, scale_eg, *current_weights(NNUE_MG, NNUE_EG))
@@ -213,7 +225,7 @@ def main(argv=None) -> dict:
     learner = EvalRegressionLearner(model, torch.nn.MSELoss(), optimizer, K=args.K, folder=CHECKPOINTS)
     start_model = copy.deepcopy(model)
     print(f"\n{what}")
-    a0 = {"train": learner.test(train_dataset, device), "val": learner.test(valid_dataset, device)}
+    a0 = {"train": learner.test(meting, device), "val": learner.test(valid_dataset, device)}
     for part, r in a0.items():
         show(part, r)
     print()
@@ -228,9 +240,9 @@ def main(argv=None) -> dict:
     ## TESTING
     learner.load("leader")  # de versie met het laagste validatieverlies
     print(f"Resultaat ({args.stap}, leader), vorige tegen nieuw:")
-    result = {"train": learner.test(train_dataset, device), "val": learner.test(valid_dataset, device)}
+    result = {"train": learner.test(meting, device), "val": learner.test(valid_dataset, device)}
     if args.finale_test:
-        test_dataset = NnueDataset(args.data, "test")
+        test_dataset = open_nnue(args.data, "test")
         result["test"] = learner.test(test_dataset, device)
         a0["test"] = EvalRegressionLearner(start_model, torch.nn.MSELoss(), None, K=args.K).test(test_dataset, device)
     for part, r in result.items():
@@ -252,13 +264,18 @@ def main(argv=None) -> dict:
 
     ## FREEZE, VERGELIJKING EN EXPORT
     model.freeze()
-    old = compare_old(args, learner, valid_dataset, device)
-    ok = result["val"]["correlatie"] >= 0.72 and all(r["nnue"]["verlies"] < r["oud"]["verlies"] for r in old.values())
-    print(f"\nKwaliteitscriterium (correlatie >= 0,72 op val en lager verlies dan elk oud model): {'gehaald' if ok else 'NIET gehaald'}")
+    if args.vergelijk:
+        old = compare_old(args, learner, valid_dataset, device)
+        ok = result["val"]["correlatie"] >= 0.72 and all(r["nnue"]["verlies"] < r["oud"]["verlies"] for r in old.values())
+        print(f"\nKwaliteitscriterium (correlatie >= 0,72 op val en lager verlies dan elk oud model): {'gehaald' if ok else 'NIET gehaald'}")
+    else:
+        old, ok = {}, None
+        print(f"\nVergelijking met de oude modellen overgeslagen (--vergelijk om die te doen). "
+              f"Correlatie op val: {result['val']['correlatie']:.3f} (criterium: >= 0,72); het speelniveau meet je met play_match.")
     model.to("cpu")
     saved = None
     if args.export:
-        with open(args.data, "rb") as f:
+        with open(Path(args.data) / "meta.json" if Path(args.data).is_dir() else args.data, "rb") as f:  # een map: de meta.json
             sha = hashlib.file_digest(f, "sha256").hexdigest()[:16]
         meta = {"data": Path(args.data).name, "data_sha256": sha, "train_stellingen": len(train_dataset),
                 "epochs_gedraaid": len(train_losses),

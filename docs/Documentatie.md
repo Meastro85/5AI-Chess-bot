@@ -1138,3 +1138,32 @@ Daarnaast: `EG_KEYS` heeft nu 9 kenmerken. De term `mobility` en `EG_MOBILITY_FA
 **Tests.** Volledige set: kolommen = `evaluate_game` van de basislijn; `workers=2` geeft een identiek bestand als `workers=1`; model bij de start = basislijn; een volledig nnue-bestand met koppen op nul speelt exact de basislijn; verkeerde breedte stopt duidelijk. 547 tests groen (met torch).
 
 **Proef** op 65 000 ruwe rijen (37 000 train): stap lineair val-correlatie 0,640, stap nnue 0,669; stukwaarden paard 262, loper 313, toren 386, dame 855 cp (basislijn 284, 336, 392, 838). De pion op e2 meet hier weinig (22 cp): zonder die pion krijgen loper en dame meer mobiliteit. Snelheid in de cloud-omgeving: 125 µs per evaluatie (basislijn daar 94 µs), 7 998 knopen/s.
+
+
+## Spec datapipeline 300M: de volledige Lichess-dataset (gebouwd)
+
+**Wat.** Een pipeline in vier stappen met Parquet-shards en een memmap-export, voor tot ~300 miljoen stellingen. De oude CSV-route (`maak_dataset.py` → `bereid_nnue_voor.py` → `NnueDataset`) blijft werken.
+
+**Waarom.** Op 300 M rijen lopen vier dingen vast, niet de CSV zelf: de `seen`-set van `best_per_position` (>30 GB), de 768 bytes per stelling van `group_positions` (~230 GB), het inladen van `NnueDataset` in RAM (>80 GB, uren) en het rekenwerk per rij in Python (2,8 M rijen = 20 min, dus 300 M ≈ 1,5 dag), dat bovendien twee keer gebeurde.
+
+| stap | script | in | uit |
+|---|---|---|---|
+| 1 | `data_ophalen.py` | Lichess-Parquet (alleen `fen, cp, mate, depth`) | `schoon\bucket=N\*.parquet`: mat en te ondiep weg, de diepste per stelling, geen dubbels |
+| 2 | `data_kenmerken.py` | `schoon` | `kenmerken\<set>\bucket=N\*.parquet`: filters, kenmerken, NNUE-indices, Zobrist-hash, `deel` |
+| 3 | `data_controle.py` | `kenmerken` | rapport over de split (schrijft niets) |
+| 4 | `data_exporteer.py` | `kenmerken` | `training\<set>\<versie>\{train,val,test}\*.npy` + `meta.json` |
+
+**Ontwerp.**
+- Code in `fiveaichess/pipeline.py`; `voortgang.py` (balk + `pipeline_log.csv`), `data_io.py` (`lees_tabel` voor csv, parquet of map).
+- Stap 1: DuckDB, geen Python per rij. De bucket is `md5_number_lower(sleutel) % 64`, de sleutel is de FEN zonder zetnummers. Een nieuw bronbestand voegt alleen stellingen toe die er nog niet in zitten (anti-join op de 64-bit hash). *Shortcut:* een diepere evaluatie van een stelling die al bestaat vervangt de oude niet.
+- Stap 2: één shard per worker, dus de belasting is altijd gelijk verdeeld. Het uitvoerbestand wordt pas na het schrijven op zijn plaats gezet; bestaat het, dan is de shard klaar. De kenmerken komen uit `nnue_record` (dezelfde functie als de bot en `prepare_nnue`); filters: ongeldig, onbruikbaar, niet rustig, kale koning. `fase`, `opening_bezig` en `p` worden bewaard zodat stap 4 kan filteren.
+- Split (a): `deel` volgt uit een hash van de pionnenstructuur en de materiaalsignatuur, per rij en zonder globale toestand: nieuwe data verandert geen bestaande rij. Met hooguit 2 pionnen van hun beginveld (`MAX_VERPLAATST`) is de sleutel de stelling zelf, anders vormt de opening één reuzengroep.
+- Split (b): zoekt de Zobrist-hash van elk kind (één zet verder) van een steekproef val/test in train, en omgekeerd. Dit vervangt `near_share` (≤ 2 velden): die vergelijkt paren in een steekproef en vindt op 300 M rijen bijna nooit buren, en alle stellingen met dezelfde sleutel zitten per constructie in hetzelfde deel.
+- Stap 4: `float16` voor de kenmerken, `int16` voor indices en cp, koningskolommen al met de koningsschaal vermenigvuldigd (zoals `NnueDataset`). De eindspelrijen krijgen een `gewicht` zodat hun aandeel in train `NNUE_MIN_EG_SHARE` wordt, in plaats van kopieën. Val en test worden afgekapt op `--max-val` en `--max-test` (3 M).
+- Inladen: `NnueMemmapDataset` opent de `.npy`'s met `mmap_mode="c"`. `Batches` leest in blokken van 65 536 rijen, 8 tegelijk, schudt binnen die buffer en herhaalt een rij met gewicht gemiddeld `gewicht` keer (afgerond met kans). `train_nnue.py` kiest zelf tussen csv en map (`open_nnue`); tussentijdse metingen en de schaal van het lineaire model gebruiken de eerste 1 M trainrijen.
+
+**Afwijkingen van de spec.** (1) Het gewicht werkt via herhalen in `Batches`, niet via het verlies: dan hoeven learner en `test` niet te veranderen. De getoonde trainverlies wordt daardoor over `len(dataset)` gedeeld terwijl er iets meer rijen zijn gezien (alleen een schaal). (2) Een worker verwerkt een hele shard in plaats van blokken van 50 000 rijen; de balk springt dus per shard. (3) Stap 1 telt bestanden in plaats van rijen, omdat het aantal rijen van een `hf://`-bron niet gratis te weten is.
+
+**Tests.** `tests/test_datapipeline.py` (14): filters en diepste per stelling, hervatten, alleen nieuwe stellingen, bucket per sleutel, kenmerken en indices gelijk aan `nnue_record` en `indices`, tellers sluiten, hervatten na een onderbreking, splitsleutel en 80/10/10, opzettelijk lek wordt gevonden, vormen en types in de memmap, eindspelaandeel 30 % (± 1 %), `--filter` en afkappen, csv-omzetting gelijk aan `NnueDataset`, elke rij één keer per epoch en gewicht, voortgangslog.
+
+**Gemeten op de echte data (15 december).** Stap 1: 20 bronbestanden, ~343 M unieke stellingen in `schoon` (74 % van de bronrijen was dubbel). Stap 2: ongeveer 8,7 k rijen/s met 8 workers (~11 uur), 69 % van de rijen blijft over: 238 219 395 rijen (train 190 523 930, val 23 726 278, test 23 969 187; 80,0 / 10,0 / 10,1 %). `data_controle.py`: 0,1 % per stelling gesplitst, grootste splitsleutel 0,083 %; val/test met een trainstelling een zet verder 13,1 % (steekproef 200 858), train met een val/test-stelling een zet verder 3,6 % (steekproef 799 831). Omgerekend zijn dat per richting ongeveer 6–7 M paren, dus het lek in beide richtingen ligt waarschijnlijk rond 20–27 % van val/test (afleiding, niet gemeten). Het zit bij pionzetten en slagen; `MAX_VERPLAATST` verhogen helpt daar niet. Gevolg: val- en testscores zijn wat optimistisch; meet de speelsterkte met wedstrijden. **Nog te meten:** tijd van stap 3 en 4 en de grootte op schijf.

@@ -385,3 +385,40 @@ python scripts\play_match.py ... --mg-cnn data\gewichten\mg_cnn_v1.json --label 
 ```
 
 Het logboek van alle trainingen staat in `reports\middenspel_modellen.csv`.
+
+
+## Datapipeline voor de volledige dataset (spec_datapipeline_300m)
+
+Nodig: `pip install pyarrow duckdb tqdm huggingface_hub`. De data staat buiten OneDrive in `C:\chessdata` (of `--data-root` / `%CHESSDATA%`). Elke stap kan onderbroken en opnieuw gestart worden: wat klaar is, wordt overgeslagen. Elke stap toont een balk met aantal, tijd, tempo en resterende tijd; elke minuut komt er ook een regel in `C:\chessdata\logs\pipeline_log.csv`.
+
+Eerst een proefrun op een klein deel, om het tempo te meten voor je de volle run start:
+
+```
+python scripts\data_ophalen.py --data-root C:\chessdata --max-bestanden 2
+python scripts\data_kenmerken.py --data-root C:\chessdata --kenmerken volledig --cp-van wit --workers 11 --max-shards 5
+```
+
+Daarna de volledige run, en de controle van de split:
+
+```
+python scripts\data_ophalen.py --data-root C:\chessdata
+python scripts\data_kenmerken.py --data-root C:\chessdata --kenmerken volledig --cp-van wit --workers 11
+python scripts\data_controle.py --data-root C:\chessdata --kenmerken volledig
+python scripts\data_exporteer.py --data-root C:\chessdata --kenmerken volledig --versie v1
+```
+
+Trainen op het resultaat (laadt in minder dan een seconde; `--fractie` werkt voor een leercurve):
+
+```
+python scripts\train_nnue.py --stap lineair --data C:\chessdata\training\volledig\v1
+python scripts\train_nnue.py --stap nnue --data C:\chessdata\training\volledig\v1 --lr-plateau --K 800 --export
+```
+
+Een oude `nnue_klaar*.csv` omzetten en op dezelfde manier gebruiken (zelfde split als toen):
+
+```
+python scripts\zet_csv_om.py --in data\dataset\nnue_klaar_volledig.csv --uit C:\chessdata\kenmerken\volledig_oud
+python scripts\data_exporteer.py --bron C:\chessdata\kenmerken\volledig_oud --kenmerken volledig --versie oud
+```
+
+`--filter middenspel` bij het exporteren geeft alleen de rijen voor de middenspelnetwerken van ticket 13. `train_nnue.py --data` neemt ook nog steeds een `.csv`.
