@@ -18,13 +18,51 @@ MAX_PLY = 24  # trigger A: harde grens (zet 12), vangnet
 MATERIAL_END = 0.9  # trigger B: totale stukwaarde <= 90% van de start (78)
 MIN_DEVELOPED = 4  # trigger E: lichte stukken ontwikkeld, beide kanten samen
 EXTRA_PLIES_AFTER_GOALS = 4  # trigger H: 2 extra zetten nadat de opstelling klaar is
+# spec 19: de openingsfase verlengen naar ~10 zetten
+EXTRA_PLIES_AFTER_GOALS_BY_FAMILY = {  # familie -> extra plies nadat de basisdoelen gehaald zijn (fase 2: ~4 zetten)
+    "london": 8, "catalan": 8, "italian": 8, "kid": 8, "caro": 8, "qgd": 8,
+    "classic": 8, "english": 8, "c3": 8, "french": 8, "sicilian": 8,  # spec 20
+}
+F_MIN_CENTER_PAWNS = {  # trigger F: pionnen op c-, d- en e-lijn (start 6); 4 = pas de tweede centrumruil beëindigt
+    "caro": 4, "sicilian": 4, "french": 4, "catalan": 4, "qgd": 4, "classic": 4,
+}
+TENSION_LENIENT_FAMILIES = ("caro", "sicilian", "french", "catalan", "qgd", "london", "classic", "c3")  # trigger D: onbeschermd telt niet
+PLAN_UNTIL_PLY = 20  # fase-2-doelen tellen tot en met deze ply
+KID_H_FROM_PLY = 20  # ...f5 in een gesloten centrum beëindigt de opening pas vanaf deze ply
+# Fase-2-doelen (spec 19, punt 5): tellen pas als de basisdoelen gehaald zijn en tot PLAN_UNTIL_PLY.
+# Som per profiel <= 3,0, elk doel <= 1,5. Priors uit MCO-15 en standaardtheorie, niet met Stockfish geverifieerd.
+PLANS = {
+    "london": {"ne5": 1.5, "bd3_queen": 0.5, "rook_open": 0.5},
+    "catalan": {"c4_pressure": 1.0, "c4_regained": 1.0, "a4_pawn": 0.5, "rook_d1_c1": 0.5},
+    "italian": {"bb3": 0.5, "h3": 0.5, "nbd2": 1.0},
+    "italian_black": {"a6_ba7": 1.0, "h6": 0.5},
+    "kid_black": {"ne7_after_d5": 1.0, "nd7": 0.5, "f5_storm": 1.5},
+    "caro_black": {"nd7_nf6": 1.0, "be7_after_bf5": 0.5},
+    "qgd_black": {"nbd7_c6": 1.0, "capablanca": 1.0},
+    # spec 20: som <= 3,0 per profiel, elk doel <= 1,5; ook hier priors (MCO-15)
+    "classic": {  # de vlaggen zijn per toestand (open Siciliaans, Caro, KID, Frans) uitgesloten
+        "be3_f3_qd2": 1.5, "castle_long": 0.5, "be2_f4": 0.5,
+        "ng3_h4": 1.0, "qd3_trade": 0.5,
+        "center_hold": 1.0, "d5_or_ne1": 1.0, "be3_qd2": 0.5,
+        "bg5_e5": 1.0, "f4_qd2": 0.5,
+    },
+    "french_black": {"qb6_nc6_pressure": 0.75, "ne7_nf5": 0.75, "bxc3_qc7": 1.0, "bd7_nbc6": 0.5},
+    "sicilian_black": {"nbd7_qc7": 1.0, "be6_with_e5": 0.5, "b5_a6": 1.0, "rook_c8": 0.5},
+    "english": {"rb1_b4": 1.0, "nd5_outpost": 1.0, "d3_with_g3": 0.5, "a3_prophylaxis": 0.5},
+    "c3": {"d4_recaptured": 1.0, "bishop_b3_d3": 0.5, "nc3_or_na3": 0.5, "h3": 0.5},
+}
+# wit-profiel "klassiek" (spec 20): e4 en d4 tegen Caro-Kann, Najdorf, KID en Frans. Alleen wit.
+CLASSIC_GOALS = {"nc3": 1.0, "nf3": 1.0, "bishop": 1.0, "castled": 1.0}
+CLASSIC_CASTLE_BEFORE_PLY = 18
 CASTLE_BEFORE_PLY = 14  # doel 5: rokade vóór ply 14
 
 # --- keuze van de zet
-WHITE_PROFILES = ("english", "italian")  # als wit kiest de bot bij zet 1 willekeurig een profiel
+WHITE_PROFILES = ("english", "italian", "london")  # als wit kiest de bot bij zet 1 willekeurig een profiel
 BLACK_VS_E4 = ("italian", "caro", "french", "sicilian")  # als zwart tegen 1.e4: ...e5, ...c6, ...e6 of ...c5
+BLACK_VS_D4 = ("qgd", "kid")  # als zwart tegen 1.d4: ...d5 (spec 15) of ...Pf6 (spec 16)
 EQUAL_TOLERANCE = 0.25  # zetten binnen deze marge van de beste score zijn gelijk (willekeur)
 SAFETY_MARGIN = float(os.getenv("FIVEAICHESS_SAFETY_MARGIN", "0.5"))  # veiligheid: max. verlies (pionnen) t.o.v. de beste zet na 2 plies; spec 10: te kalibreren
+ZOEK_SNEL = os.getenv("FIVEAICHESS_ZOEK_SNEL", "0") == "1"  # spec zoeklus snelheid stap 2: niet schudden in de boom, zetten pas sorteren als nodig
 QS_PAT_CONTROLE = os.getenv("FIVEAICHESS_QS_PAT", "1") == "1"  # spec 12 stap 5b: pat controleren in de quiescence (0 = overslaan, sneller)
 
 # --- algemene features (per kleur, na de zet)
@@ -106,6 +144,70 @@ SICILIAN_PENALTIES = {
     "queen_grab": -1.0,  # ...Dxb2 met een ontwikkelingsachterstand
 }
 
+# --- Londen-systeem (spec 14), alleen wit: d4, Lf4 vóór e3, Pf3, e3, c3, Ld3, Pbd2, rokade.
+LONDON_GOALS = {
+    "d4": 3.0, "bishop": 2.0, "f3": 2.0, "e3": 1.0, "c3": 1.0,
+    "light_bishop": 1.0, "nd2": 1.0, "castled": 0.5, "retreat": 0.5,
+}
+LONDON_CASTLE_BEFORE_PLY = 16
+LONDON_MAX_PLY = 26  # gesloten opening: trigger A later dan MAX_PLY (spec 2, punt 5)
+LONDON_PENALTIES = {
+    "early_e3": -1.0,  # e3 terwijl de donkerveldige loper nog op c1 staat
+    "nc3_before_c3": -0.5,  # paard op c3 blokkeert de c-pion
+    "b2_hangs": -0.5,  # pion b2 aangevallen door de zwarte dame en niet gedekt; de veiligheidscontrole beslist
+    "wing_pawn": -0.5,  # a4, g4 of h4 vóór de basis (doelen 1 tot en met 4) klaar is
+}
+
+# --- Damegambiet geweigerd (spec 15), alleen zwart: d5 + e6, Pf6, Le7, rokade, breuk ...c5/...e5.
+QGD_GOALS = {
+    "d5": 3.0, "e6": 2.5, "f6": 2.0, "bishop": 1.5, "castled": 0.5,
+    "second": 1.0, "break": 1.0, "bishop_plan": 0.5,
+}
+QGD_CASTLE_BEFORE_PLY = 16
+QGD_BISHOP_STUCK_PLY = 18
+QGD_PENALTIES = {
+    "e5_early": -0.5,  # ...e5 aangevallen en niet gedekt
+    "pinned_f6": -0.5,  # Lg5 pent Pf6 zonder Le7 of ...h6
+    "wing_pawn": -0.5,  # ...g5 of ...h5 (of g-pion weg) vóór de basis klaar is; één ...h6 mag
+    "bishop_stuck": -0.5,  # loper nog op c8 na ply 18 zonder ...b6
+}
+# --- Koningsindisch (spec 16), alleen zwart: Pf6, g6 + Lg7, rokade, d6 en een pionbreuk (...e5 of ...c5).
+KID_GOALS = {"f6": 2.0, "g6": 1.25, "g7": 1.25, "castled": 1.0, "d6": 1.5, "break": 2.0, "second": 1.0, "diagonal": 1.0}
+KID_CASTLE_BEFORE_PLY = 14
+KID_NO_BREAK_PLY = 18  # geen breuk na deze ply: passief
+KID_KING_CENTER_PLY = 14
+KID_PENALTIES = {
+    "no_break": -1.0,  # geen ...e5, ...c5 of ...f5 na ply 18
+    "wing_pawn": -0.5,  # ...h6, ...h5 of ...g5 vóór de breuk
+    "bishop_traded": -1.0,  # donkerveldige loper geruild terwijl g6 staat: zwakke velden f6 en h6
+    "king_center": -1.0,  # koning in het centrum na ply 14
+}
+KI_PIRC_ACTIEF = False  # 1.e4 d6 2.d4 Pf6 (Pirc) ook als Koningsindisch behandelen; spec 16: standaard uit
+# --- c3-systeem (spec 17), alleen wit na 1.e4 met ...c5, ...e6 of ...c6: e4, c3, d4, Pf3, loper, rokade.
+C3_GOALS = {"e": 3.0, "c3": 2.0, "d4": 2.5, "f3": 2.0, "bishop": 1.0, "castled": 0.5, "advance": 1.0}
+C3_CASTLE_BEFORE_PLY = 16
+C3_PENALTIES = {
+    "nc3_before_c3": -1.0,  # paard op c3 in plaats van de pion
+    "d4_weak": -1.0,  # d4 met minder verdedigers dan aanvallers; de veiligheidscontrole beslist
+    "e5_loose": -0.5,  # e5 zonder pion op d4
+    "wing_pawn": -0.5,  # a4 of g4 vóór de basis (doelen e, c3, d4, Pf3) klaar is
+}
+# gesloten openingen (spec 2, punt 5): trigger A later dan MAX_PLY
+# --- Catalaans (spec 18), alleen wit: d4, c4, g3 + Lg2, Pf3, vrije diagonaal, rokade, damevleugel.
+CATALAN_GOALS = {
+    "d4": 3.0, "c4": 2.0, "g3": 1.0, "g2": 1.0, "f3": 1.5, "open_diagonal": 1.0, "castled": 0.5, "queenside": 1.0,
+}
+CATALAN_CASTLE_BEFORE_PLY = 14
+CATALAN_C1_STUCK_PLY = 18
+CATALAN_PAWN_BEHIND_PLY = 20  # pionverlies na ...dxc4 is tot dan tijdelijk
+CATALAN_PENALTIES = {
+    "blocked_bishop": -1.0,  # eigen pion op f3/e4 voor Lg2, zonder Pf3 en rokade
+    "weakened_wing": -1.0,  # h- of f-pion verplaatst na de fianchetto
+    "c1_stuck": -0.5,  # loper c1 na ply 18 zonder plan: d2 bezet en geen b3
+    "pawn_behind": -0.5,  # na ply 20 een pion achter zonder ontwikkelingsvoorsprong
+}
+MAX_PLY_BY_FAMILY = {"london": LONDON_MAX_PLY, "qgd": 26, "catalan": 26}
+
 # --- reactie op de tegenstander (spec 1, punt 4): wijzigt de weging, niet de zetten
 STATE_FACTORS = {
     "opp_center": {"center_pawns": 1.5, "center_control": 1.5, "development": 1.5},
@@ -122,11 +224,32 @@ STATE_FACTORS = {
     "fr_tarrasch": {"development": 1.5},
     "fr_winawer": {"castled": 1.5, "lost_castling": 1.5},  # koningsveiligheid
     "fr_kingside_attack": {"castled": 1.5, "lost_castling": 1.5},
+    "opp_e5_break": {"center_pawns": 1.5, "center_control": 1.5, "development": 1.5},  # Londen: ...e5
+    "opp_c5_qb6": {"development": 1.5},  # Londen: ontwikkelen om b2 en d4 te dekken
+    "qgd_exchange": {"development": 1.5},  # Carlsbad: de c8-loper komt vrij
+    "qgd_bg5": {"development": 1.5},  # Le7 om de pen op te heffen
+    "qgd_catalan": {"center_pawns": 1.5},  # d5 en b7 houden
+    "qgd_system": {"center_control": 1.5},  # breuk ...c5 tegen Londen/Colle/Torre
+    "kid_classical": {"center_control": 1.5},  # breuk ...e5
+    "kid_closed": {"center_pawns": 1.5},  # ruimte; ...f5 is het plan
+    "kid_four_pawns": {"development": 1.5, "center_control": 1.5},  # snel tegenspel
+    "kid_saemisch": {"castled": 1.5, "lost_castling": 1.5},  # koningsveiligheid
+    "kid_system": {"center_control": 1.5},  # ...e5 met tempo op de loper
+    "c3_sic_nf6": {"center_pawns": 1.5, "development": 1.5},  # e5 met tempo
+    "c3_sic_d5": {"development": 1.5},  # ontwikkelen met tempo op de dame
+    "cat_open": {"development": 1.5},  # ...dxc4: ontwikkelen en de pion terugwinnen
+    "cat_closed": {"center_pawns": 1.5},  # e4 voorbereiden
+    "cat_bb4": {"development": 1.5},
+    "cat_slav": {"center_pawns": 1.5},
+    "cat_fianchetto": {"center_control": 1.5},
+    "cat_benoni": {"center_pawns": 1.5},  # ruimte, d5
 }
 # bonus per eigen licht stuk dat deze velden aanvalt (maximaal 2 stukken)
 STATE_PRESSURE = {
     "opp_d5": (1.0, (chess.D5,)),
     "opp_reversed": (0.5, (chess.D5, chess.E5)),
+    "opp_kid": (0.5, (chess.E5,)),  # Londen tegen ...g6/...d6: e5 controleren tegen ...e5
+    "opp_dutch": (0.5, (chess.E4,)),  # Londen tegen ...f5: druk op e4
 }
 
 
@@ -356,8 +479,17 @@ if cnn_file_to_load():
 EG_PHASE_WEIGHTS = {chess.KNIGHT: 1, chess.BISHOP: 1, chess.ROOK: 2, chess.QUEEN: 4}  # startwaarde 24
 EG_BLEND_FROM = 0.45  # boven deze fasewaarde telt alleen het middenspel
 EG_BLEND_TO = 0.25  # onder deze fasewaarde telt alleen het eindspel; ertussen lineair ingeblend
-TIME_FACTOR_MG = 1.5  # vermenigvuldiger op het zetbudget bij klok, middenspel (ticket 6, uitbreiding; beginwaarde, nog te kalibreren)
-TIME_FACTOR_EG = 1.2  # idem, eindspel; ertussen lineair
+TIME_FACTOR_MG = 1.25  # vermenigvuldiger op het zetbudget bij klok, middenspel (was 1,5 met vast 30 zetten te gaan; 1,0 was te krap: diepte 4 i.p.v. 5)
+TIME_GAME_MOVES = 50  # verwachte partijlengte (zetten) voor de resterende zetten als de klok geen movestogo geeft
+TIME_MIN_MOVES_TO_GO = 20  # ondergrens op de resterende zetten
+TIME_MAX_SHARE = 0.10  # plafond per zet: deel van de resterende klok (alleen met geschatte zetten, niet met movestogo)
+TIME_FACTOR_EG = 1.0  # idem, eindspel; ertussen lineair (0,8 x MG, zoals voorheen)
+# dynamisch tijdsbeheer (spec_tijdsbeheer_dynamisch): beginwaarden, nog te kalibreren met play_match --klok
+TIME_DYNAMIC = os.getenv("FIVEAICHESS_TIME_DYNAMIC", "0") == "1"  # 0 = tijdsbeheer van vóór deze spec
+TIME_SOFT_FACTORS = (0.6, 0.8, 1.3)  # zachte limiet: beste zet >= 4 diepten gelijk, = 3 diepten, veranderd in de laatste 2
+TIME_DROP_FACTORS = (0.30, 1.3, 1.5)  # scoreval (pionnen) boven de drempel: factor; boven 2x de drempel: maximale factor
+TIME_HARD_FACTOR = 3.0  # harde limiet = dit maal de zachte, nooit meer dan 0,9 * resterende tijd - marge
+TIME_LOW_THRESHOLD = 2.0  # s: onder deze resterende tijd geen dynamisch beheer
 EG_VALUES = {chess.PAWN: 120, chess.KNIGHT: 320, chess.BISHOP: 330, chess.ROOK: 500, chess.QUEEN: 900}
 EG_TEMPO = 10
 EG_KING_CENTRE = 10  # per stap naar het midden (omgekeerd aan het middenspel)

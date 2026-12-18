@@ -2,7 +2,7 @@
 
 Uitgeschreven specificaties om te laten coderen, per fase.
 
-- opening/   : Engelse opening als OpeningProfile, einde van de openingsfase
+- opening/   : openingsprofielen (Engels, Italiaans, Caro-Kann, Frans, Siciliaans, Londen, QGD, KID, c3, Catalaans; spec 19: fase 2; spec 20: wit classic en fase 2 voor Frans, Siciliaans, Engels, c3), einde van de openingsfase
 - middle/    : middenspel-zoeker, evaluatie en overgang opening -> middenspel
 - end_game/  : eindspel-evaluatie, overgang middenspel -> eindspel, tablebases
 

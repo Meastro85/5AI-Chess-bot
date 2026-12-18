@@ -126,7 +126,10 @@ def safe_profile_moves():
     """(stelling, profiel) voor de 5 openingsprofielen: wit vanuit de beginstelling, zwart na 1.e4."""
     after_e4 = chess.Board()
     after_e4.push_san("e4")
-    return [(chess.Board(), p) for p in cfg.WHITE_PROFILES] + [(after_e4, p) for p in cfg.BLACK_VS_E4]
+    after_d4 = chess.Board()
+    after_d4.push_san("d4")
+    return ([(chess.Board(), p) for p in cfg.WHITE_PROFILES] + [(after_e4, p) for p in cfg.BLACK_VS_E4]
+            + [(after_d4, p) for p in cfg.BLACK_VS_D4])
 
 
 def real_or_random(tmp_path, monkeypatch):

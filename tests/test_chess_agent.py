@@ -373,8 +373,8 @@ def test_budget_from_clock_white_and_black():
     black = chess.Board()
     black.push_san("e4")
     clock = {"wtime": 60_000, "btime": 30_000, "winc": 1000}
-    assert agent._time_budget(white, clock) == pytest.approx((60 / 30 + 0.8) * cfg.TIME_FACTOR_MG)
-    assert agent._time_budget(black, clock) == pytest.approx(30 / 30 * cfg.TIME_FACTOR_MG)  # btime, binc 0
+    assert agent._time_budget(white, clock) == pytest.approx((60 / (cfg.TIME_GAME_MOVES - 1) + 0.8) * cfg.TIME_FACTOR_MG)  # zet 1
+    assert agent._time_budget(black, clock) == pytest.approx(30 / (cfg.TIME_GAME_MOVES - 1) * cfg.TIME_FACTOR_MG)  # btime, binc 0
 
 
 def test_budget_without_clock_and_with_almost_no_time():
@@ -450,4 +450,4 @@ def test_uci_engine_script_plays_the_opening_profile():
     for _ in range(3):
         out = subprocess.run([sys.executable, "-m", "fiveaichess.engines.example_engine"], cwd=root, timeout=60,
                              input="uci\nposition startpos\ngo movetime 100\nquit\n", capture_output=True, text=True).stdout
-        assert "bestmove c2c4" in out or "bestmove e2e4" in out, out
+        assert "bestmove c2c4" in out or "bestmove e2e4" in out or "bestmove d2d4" in out, out

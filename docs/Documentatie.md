@@ -741,6 +741,104 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
 - Nog niet gemeten tegen Stockfish.
 
 
+## Ticket 9f: Londen-systeem als wit openingsprofiel
+
+**Doel.** Een derde witte opening, zodat wit ook na 1.d4 een profiel heeft: d4, de donkerveldige loper naar f4 vóór e3, Pf3, c3, Ld3, Pbd2 en rokade. Het is ook de test uit spec 2 of de profielstructuur generaliseert naar een tweede gesloten witte opening.
+
+**Bron.** `docs/specs/opening/14_londen_profiel.md`.
+
+**Wat er veranderd is**
+- `config.py`: `LONDON_GOALS`, `LONDON_PENALTIES`, `LONDON_CASTLE_BEFORE_PLY` (16), `LONDON_MAX_PLY` (26), twee toestandsfactoren (`opp_e5_break`, `opp_c5_qb6`), twee drukbonussen (`opp_kid` op e5, `opp_dutch` op e4) en `WHITE_PROFILES` met `"london"`.
+- `opening.py`: `_london` (profiel actief), `_london_flags`, `_london_state` (zes toestanden van zwart), uitbreiding van `FAMILY`, `_kind`, `profile_score`, `opponent_state`, `_profile_done` en `_trigger` (familie `london`: eigen `max_ply`, trigger G en I).
+- `tests/test_opening.py`: 134 naar 157 tests. Drie oude asserts veranderden: 1.d4 gaf eerder geen profiel en geeft nu Londen, en de agent kiest bij zet 1 nu c4, e4 of d4.
+
+**Hoe het werkt**
+- Actief voor wit: een pion op d4 en geen witte pion op c4 of e4. Dat sluit Engels (c4 zonder d4) en Italiaans (e4) uit, dus de drie witte profielen overlappen niet. Geen zwarte versie.
+- Doelen: d4 3,0; donkerveldige loper op f4, g3, h2 of e5 2,0; Pf3 2,0; e3 met de loper al buiten 1,0; c3 1,0; loper op d3 of e2 1,0; Pd2 1,0; rokade vóór ply 16 0,5; retraite voor de loper (h3 of een vrij veld g3) 0,5, alleen als d4, loper, Pf3 en e3 staan.
+- Straffen: e3 met de loper nog op c1 -1,0; paard op c3 (blokkeert de c-pion) -0,5; b2 aangevallen door de zwarte dame en niet gedekt -0,5; a4, g4 of h4 vóór de basis klaar is -0,5.
+- Toestanden van zwart: `opp_nh5` (paard valt Lf4 aan), `opp_e5_break` (x1,5 op centrumpionnen, centrumcontrole en ontwikkeling), `opp_c5_qb6` (x1,5 op ontwikkeling), `opp_dutch` (druk op e4), `opp_kid` (druk op e5), `opp_qgd`.
+- Einde van de opening: de algemene triggers met A pas bij ply 26; F bij de eerste pionruil in het centrum (dekt ook de geopende c-lijn, trigger H uit de spec); G bij een paard op e5 gedekt door d4, of een witte pion op f4; I twee zetten nadat doelen 1 tot en met 8 gehaald zijn (zoals bij het Siciliaans).
+
+**Tests (23 nieuw).** Activatie in zeven stellingen; d4 wint als eerste zet met voorsprong; transpositie; exacte scores (7,0; 4,0 voor e3 vóór Lf4; 4,5 voor Pc3 en h4; 8,5 met retraite; 12,0 voor de volledige opstelling); b2-straf (5,5) en weg na Dc1 of b3; zes toestanden; gewichten en druk op e5; einde F, G, I en A pas bij ply 26; de agent speelt 1.d4 als Londen gekozen is en volgt op met Lf4 of Pf3. De veiligheidstest met de volledige evaluatie (`test_nnue_bot`) draait nu ook over Londen.
+
+**Beperkingen**
+- De varianten zijn met python-chess op legaliteit gecontroleerd, niet met Stockfish (de spec vraagt dat). Nog te doen.
+- Niet gebouwd uit de spec: `opp_gambit`, de dubbele weging van de retraite bij `opp_kid` (de weging werkt alleen op de algemene features; nu een drukbonus op e5), de uitzondering "Db3 is geen vroege dame", de uitzondering op de Pc3-straf na ...c5 en een ruil op d4, en het afschakelen na ruil van Lf4 met een verbroken c3-d4-e3.
+- Doel 9 (retraite) telt bijna altijd zodra de basis staat, omdat g3 meestal vrij is. Dat staat zo in de spec; bekijk het bij de kalibratie.
+- Nog niet gemeten tegen Stockfish. Meet het profiel apart (`WHITE_PROFILES = ("london",)`) vóór je het in het mengsel laat.
+
+## Ticket 9g-9j: Damegambiet geweigerd, Koningsindisch, c3-systeem en Catalaans
+
+**Doel.** Vier openingsprofielen erbij, op dezelfde manier als Londen (ticket 9f): zwart krijgt een antwoord op 1.d4 (QGD of KID), wit krijgt een antwoord op halfopen verdedigingen (c3-systeem) en een tweede d4-opening (Catalaans).
+
+**Bron.** `docs/specs/opening/15_damegambiet_geweigerd_profiel.md`, `16_koningsindisch_profiel.md`, `17_c3_systeem_alapin_profiel.md`, `18_catalaans_profiel.md` (in het Project; nog niet naar `docs/specs/opening/` gekopieerd).
+
+**Wat er veranderd is**
+- `config.py`: `QGD_*`, `KID_*`, `C3_*`, `CATALAN_*` (doelen, straffen, ply-grenzen), `BLACK_VS_D4 = ("qgd", "kid")`, `"london"`/`"italian"`/`"english"` blijven in `WHITE_PROFILES`, `MAX_PLY_BY_FAMILY` (london, qgd, catalan: 26), nieuwe `STATE_FACTORS` (`qgd_*`, `kid_*`, `c3_*`, `cat_*`) en `STATE_PRESSURE` (`opp_kid`, `opp_dutch`).
+- `opening.py`: per profiel `_xxx`, `_xxx_flags`, `_xxx_state`, plus `FAMILY`, `_kind`, `profile_score`, `opponent_state`, `_profile_done`, `_trigger`. Volgorde wit: english, italian, c3, catalan, london. Volgorde zwart: caro, french, sicilian, qgd, kid, reversed, italian, english. `_french` eist nu ook geen witte e-pion, anders zag het QGD-ruilstellingen als Frans.
+- `chess_agent.py`: na 1.d4 kiest de agent één familie uit `BLACK_VS_D4`.
+- Tests: `test_opening.py` 134 naar 232; `test_nnue_bot.py` en `test_chess_agent.py` licht aangepast (1.d4 is nu ook een profielzet).
+
+**Hoe het werkt (afwijkingen van de specs staan onder Beperkingen)**
+- QGD (zwart): d5, e6, Pf6, loper, rokade, e5/c5-breuk. KID (zwart): f6, g6, Lg7, rokade, d6, e5-breuk. c3 (wit tegen ...c5/e6/c6): e4, c3, d4 (telt alleen mét c3 of na cxd4), Pf3, loper, rokade. Catalaans (wit): d4, c4, g3, Lg2, Pf3, open diagonaal, rokade, damevleugel; ook actief na ...dxc4 met fianchetto, en na 1.d4 d5 2.c4 zonder ...e5/...c5 (ply 3).
+- Einde: de algemene triggers; trigger F valt voor Catalaans weg zolang ...dxc4 op het bord staat; G bij e4 (Catalaans), I (QGD, KID, c3) twee zetten na de doelen.
+
+**Tests (98 nieuw)** Activatie, exacte scores, straffen, toestanden, triggers en agentgedrag per profiel; de agent beantwoordt 1.e4 c5 met c3 of Nf3 en gambit nooit d4.
+
+**Beperkingen**
+- Niet met Stockfish gemeten, alleen op legaliteit en gedrag getest.
+- Niet gebouwd: aparte instellingen `ZWART_TEGEN_D4` en `WIT_REPERTOIRE` (hergebruik van `BLACK_VS_D4`/`WHITE_PROFILES`), KID na 1.c4/1.Nf3, Pirc-aanval (`KI_PIRC_ACTIEF=False`), de dxc4-straf en Qb6-uitzondering van QGD, de trigger "gesloten centrum" van KID, `opp_iqp`, `opp_gambit` en de loper-d3-straf bij c3, `opp_gambit` bij Catalaans, Qa4+ als vroege dame.
+- c3: de d4-doelbonus telt alleen met c3 (of zonder witte c-pion); de spec telt d4 los. Dat voorkomt dat de agent het d4-gambiet kiest.
+- Catalaans staat niet in `WHITE_PROFILES`: het ontstaat uit 1.d4 d5 2.c4 en kiezen bij zet 1 is niet gebouwd; 1.d4 geeft dus Londen tot c4 gespeeld wordt.
+
+## Ticket 9k: Openingsfase verlengen (fase-2-doelen) en twee detectiefouten
+
+**Doel.** De openingsheuristiek stopte in eigen partijen na ongeveer zet 6. Doel: de bot langer in het profiel houden (richting zet 10) zonder de SafetyFilter los te laten.
+
+**Bron.** `docs/specs/opening/19_opening_fase2_verlenging_profielen.md`.
+
+**Wat er veranderd is**
+- Fix A (`_caro`): een zwarte g6-pion of loper op g7 sluit Caro-Kann uit. Daardoor eindigt de KID-hoofdlijn niet meer na 4...d6 met trigger G.
+- Fix B (`_c3`): het c3-systeem is alleen nog actief tegen ...c5. `c3_french` en `c3_caro` zijn weg uit `STATE_FACTORS` en `_c3_state`.
+- `config.py`: `F_MIN_CENTER_PAWNS` (F pas bij de tweede centrumruil voor caro, sicilian, french, catalan, qgd), `TENSION_LENIENT_FAMILIES` (trigger D zonder "onbeschermd"), `EXTRA_PLIES_AFTER_GOALS_BY_FAMILY` (8 plies voor london, catalan, italian, kid, caro, qgd), `PLAN_UNTIL_PLY` (20), `KID_H_FROM_PLY` (20) en `PLANS` (fase-2-doelen per profiel).
+- `opening.py`: `_plan_flags` en `_plan_score`; `profile_score` telt fase-2-doelen alleen als `_profile_done` waar is en vóór ply 20. `_tension` kreeg een `lenient`-parameter. Londen: het gedekte paard op e5 is een doel geworden in plaats van trigger G (de f4-pion blijft G); `_profile_done` laat Pe5 gelden als de Pf3-plek.
+- Tests: `test_opening.py` 218 naar 255; nieuw `tests/test_opening_book.py` (9 tests, 12 hoofdlijnen). Volledige suite: 652 passed, 4 skipped.
+
+**Resultaat (gemeten vanuit de kant die het profiel bezit, 12 lijnen)**
+- Gemiddeld einde zet 7,9. Vóór de wijziging was de meting (beide kanten door elkaar) 6,7; die twee zijn niet exact vergelijkbaar. Het doel uit de spec (8,5) is niet gehaald.
+- Italiaans en Londen blijven tot zet 11, Catalaans en QGD tot zet 9, KID en Caro-Kann tot zet 8.
+- 12 van de 26 boekzetten vanaf zet 6 staan in de top 3 van `rank_moves` (46%; drempel in de test 40%).
+- Wat nog vroeg stopt zijn echte tactische momenten: Alapin 3.e5 (zet 4, D), Frans klassiek 5.e5 (zet 5, D), Engels (zet 6, D). Trigger D uitbreiden voor english, kid, italian en c3 deed in de meting niets.
+
+**Beperkingen**
+- Niet met Stockfish gemeten; de fase-2-gewichten zijn priors uit MCO-15 en standaardtheorie.
+- Frans, Siciliaans, Engels en c3 hadden nog geen fase-2-doelen (zie Ticket 9l).
+- Wit krijgt tegen Caro-Kann, Najdorf of KID geen eigen profiel; de familie uit de eerste zetten (italian, london, catalan) blijft in `opening_end` hangen en kan de opening voor wit vroeg beëindigen. Dat staat buiten deze spec.
+- De QGD-test voor de eerste ruil laat zowel `None` als `F` toe, omdat de uitkomst van de positie niet vastgelegd is.
+
+## Ticket 9l: Wit-profiel "classic" en fase 2 voor Frans, Siciliaans, Engels en c3
+
+**Doel.** Wit eindigde tegen Caro-Kann, Najdorf en KID de opening na zet 4 tot 5, omdat een verkeerd profiel de familie vastzette. Frans, Siciliaans, Engels en c3 hadden geen fase 2.
+
+**Bron.** `docs/specs/opening/20_opening_wit_klassiek_en_fase2_overige.md` (MCO-15, via OCR gelezen).
+
+**Wat er veranderd is**
+- Nieuw wit-profiel `classic` (`_classic_state`, `_classic_flags`): structuren met e4 en d4 zonder eigen profiel. Toestanden: `open_sicilian`, `caro`, `french`, `kid`. Basisdoelen Pc3, Pf3 (of d4/b3/e2), loper uit, rokade; fase 2 per toestand in `PLANS["classic"]`. Staat in `_kind` vóór Londen, zodat Londen niet na ...dxe4 of Bxe7 claimt.
+- `_c3`: geen c3-profiel na 2.Nf3 zonder c3 (Open Siciliaans); wel na ...cxd4 zolang wit c3 heeft of d4 bezet. `_italian` claimt niet meer als zwarts c-pion geruild is.
+- `PLANS` voor `french_black`, `sicilian_black`, `english`, `c3`; `EXTRA_PLIES_AFTER_GOALS_BY_FAMILY`, `F_MIN_CENTER_PAWNS` en `TENSION_LENIENT_FAMILIES` kregen de nieuwe families.
+- Tests: `test_opening.py` 255 naar 276 (aangepast: vier "twee zetten na de opstelling"-tests met `EXTRA_PLIES` op `{}`, de Open-Siciliaans-activatie nu `classic`, het c3-gewichtslimiet-test sluit `classic` uit omdat zijn vlaggen per toestand uitgesloten zijn); `test_opening_book.py` 22 lijnen. Volledige suite: 680 passed, 4 skipped.
+
+**Resultaat (22 lijnen, kant van de eigenaar)**
+- Gemiddeld einde zet 7,5 (was 7,9 over de oorspronkelijke 12; de 10 nieuwe lijnen gingen van 5,4 naar 7,0). Het doel uit de spec (8,0) is niet gehaald.
+- Najdorf Engelse aanval 4 naar 7, Open Siciliaans 6.Be2 4 naar 7, Caro-Kann klassiek (wit) 4 naar 9, KID (wit) 5 naar 9, Engels gesloten blijft 9.
+- 18 van 39 boekzetten in fase 2 staan in de top 3 (46%).
+- Wat nog vroeg stopt is trigger D op een pion-aanval op een paard (Frans 5.e5 tegen ...Pf6, Alapin 3.e5, Winawer 4.e5) en Engels Vier Paarden (zet 7).
+
+**Beperkingen**
+- Niet met Stockfish gemeten; gewichten zijn priors. Het boek is via OCR gelezen, de lijnen zijn niet kolom voor kolom gecontroleerd.
+- `classic` heeft geen straffen en geen tegenstandertoestanden (`opponent_state` geeft None).
+- Het familie-slot blijft: een profiel dat afvalt laat zijn familie achter. Dat is bewust niet veranderd, want bestaande tests (F na een afwijking) leunen erop.
+
 ## Ticket 10: Heuristics, middenspel-evaluatie
 
 **Doel.** Na de opening kent de bot nu alleen materiaal. Deze evaluatie geeft de zoeker een oordeel over een stelling: koningsveiligheid, mobiliteit en pionstructuur naast het materiaal. Dezelfde gewichten (in `config.py`) worden later door het netwerk bijgesteld.

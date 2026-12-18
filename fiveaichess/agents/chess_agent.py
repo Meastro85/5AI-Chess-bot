@@ -133,8 +133,12 @@ class ChessAgent(Agent):
             self.last_depth = self.depth
             return self._search_root(board, self.depth)[0]
 
+        budget = self._time_budget(board, constraints)
+        if heuristics_config.TIME_DYNAMIC and board.legal_moves.count() == 1:
+            self.last_depth = 1
+            return next(iter(board.legal_moves))  # enige zet: niet zoeken
         return self._iterative_deepening(
-            board, self.depth, self._time_budget(board, constraints)
+            board, self.depth, budget, self._hard_budget(budget, board, constraints)
         )
 
     def calculate_action(
@@ -152,16 +156,20 @@ class ChessAgent(Agent):
         return None if draw_is_at_least_as_good else move
 
     def _iterative_deepening(
-        self, board: Board, max_depth: int, budget: float | None
+        self, board: Board, max_depth: int, budget: float | None, hard: float | None = None
     ) -> Move:
         """Zoek diepte 1, 2, ... en bewaar de beste zet van de laatste volledig
-        afgewerkte diepte. budget=None betekent geen tijdslimiet."""
+        afgewerkte diepte. budget=None betekent geen tijdslimiet.
+        Met `hard` (dynamisch tijdsbeheer) is `budget` de zachte limiet, die na elke diepte
+        door de stabiliteit en de scoreval wordt geschaald, en `hard` het afbreekpunt."""
         start = time.perf_counter()
-        deadline = None if budget is None else start + budget
+        limit = budget if hard is None else hard
+        deadline = None if limit is None else start + limit
 
         best_move: Move | None = None
         self.last_depth = 0
         t_prev: float | None = None  # duur van de vorige diepte
+        stable, prev_own = 0, None  # opeenvolgende diepten met dezelfde zet; score (eigen kant) van de vorige diepte
 
         for depth in range(1, max_depth + 1):
             # Diepte 1 moet altijd klaarkomen, zodat er altijd een zet is.
@@ -174,13 +182,19 @@ class ChessAgent(Agent):
             finally:
                 self._deadline = None
 
+            stable = stable + 1 if move == best_move else 1
             best_move = move
             self.last_depth = depth
+            own = score if board.turn == chess.WHITE else -score
+            drop = None if prev_own is None else prev_own - own
+            prev_own = own
 
             if abs(score) >= MATE_SCORE:
                 self.last_mate_found = True
                 break  # gedwongen mat gevonden, dieper zoeken verandert niets
             t = time.perf_counter() - t0
+            if hard is not None and depth >= 3 and time.perf_counter() - start >= budget * self._soft_scale(stable, drop):
+                break  # zachte limiet bereikt
             if deadline is not None and not self._next_depth_fits(t, t_prev, deadline - time.perf_counter()):
                 break  # de volgende diepte zou naar schatting toch afbreken
             t_prev = t
@@ -296,7 +310,7 @@ class ChessAgent(Agent):
         """Stelling en enige evaluatiestatus die door legale bordgeschiedenis beïnvloed wordt.
         spec 12: _transposition_key (private python-chess, zelfde inhoud als de polyglot-hash) i.p.v. de hash elke keer
         opnieuw te berekenen; python-chess staat daarom vast in requirements.txt."""
-        return board._transposition_key(), board.is_repetition(2)
+        return board._transposition_key(), board.halfmove_clock >= 4 and board.is_repetition(2)  # herhaling kan pas na 4 omkeerbare plies
 
     @staticmethod
     def _reset_accumulator(board: Board) -> None:
@@ -374,6 +388,8 @@ class ChessAgent(Agent):
             first = (self.rng.choice(heuristics_config.WHITE_PROFILES),)
         elif ply(board) == 1 and board.piece_at(chess.E4):  # zwart tegen 1.e4
             first = (self.rng.choice(heuristics_config.BLACK_VS_E4),)
+        elif ply(board) == 1 and board.piece_at(chess.D4):  # zwart tegen 1.d4 (spec 15 en 16)
+            first = (self.rng.choice(heuristics_config.BLACK_VS_D4),)
         ranked = [(m, s) for m, s in rank_moves(board, first) if m in safe]
         best = ranked[0][1]
         return self.rng.choice([m for m, s in ranked if s >= best - heuristics_config.EQUAL_TOLERANCE])
@@ -392,11 +408,37 @@ class ChessAgent(Agent):
                 return cap  # geen klokinfo: neem het maximum
             remaining = remaining_ms / 1000
             increment = constraints.get("winc" if white else "binc", 0) / 1000
-            moves_to_go = constraints.get("movestogo") or 30
+            cfg = heuristics_config
+            given = constraints.get("movestogo")
+            moves_to_go = given or max(cfg.TIME_MIN_MOVES_TO_GO, cfg.TIME_GAME_MOVES - board.fullmove_number)
             budget = (remaining / moves_to_go + 0.8 * increment) * self._time_factor(board) * self._complexity_factor(board)
             budget = min(budget, 0.9 * remaining)
+            if not given:
+                budget = min(budget, cfg.TIME_MAX_SHARE * remaining)
 
         return max(MIN_BUDGET, min(budget, cap))
+
+    def _hard_budget(self, soft: float, board: Board, constraints: dict[str, int]) -> float | None:
+        """Harde limiet bij dynamisch tijdsbeheer; None = oud gedrag (uit, vaste zettijd, geen klok of weinig tijd)."""
+        cfg = heuristics_config
+        remaining_ms = constraints.get("wtime" if board.turn == chess.WHITE else "btime")
+        if not cfg.TIME_DYNAMIC or "movetime" in constraints or remaining_ms is None:
+            return None
+        remaining = remaining_ms / 1000
+        if remaining < cfg.TIME_LOW_THRESHOLD:  # shortcut: laag-tijdmodus = het gewone (kleine) budget, zonder dynamiek
+            return None
+        return min(cfg.TIME_HARD_FACTOR * soft, 0.9 * remaining - SAFETY_MARGIN, self.time_limit_move)
+
+    @staticmethod
+    def _soft_scale(stable: int, drop: float | None) -> float:
+        """Factor op de zachte limiet: stabiele beste zet korter, instabiele of scoreval langer (spec tijdsbeheer 2.2)."""
+        cfg = heuristics_config
+        f4, f3, funstable = cfg.TIME_SOFT_FACTORS
+        thr, f_drop, f_drop_max = cfg.TIME_DROP_FACTORS
+        scale = f4 if stable >= 4 else f3 if stable == 3 else funstable if stable <= 2 else 1.0
+        if drop is not None and drop > thr:
+            scale *= f_drop_max if drop > 2 * thr else f_drop
+        return scale
 
     @staticmethod
     def _endgame_share(board: Board) -> float:
@@ -466,7 +508,16 @@ class ChessAgent(Agent):
         alpha_orig, beta_orig = alpha, beta
         best_move = None
 
-        if board.is_checkmate():
+        # Eén zettenlijst per knoop (mat, pat en zetordening); op diepte 0 worden de zetten niet gebruikt.
+        moves = list(board.legal_moves) if depth > 0 else None
+        if moves is None:
+            mated = board.is_checkmate()
+            drawn = not mated and (board.is_stalemate() or board.is_insufficient_material())
+        else:
+            mated = not moves and board.is_check()
+            drawn = not mated and (not moves or board.is_insufficient_material())
+
+        if mated:
             # De speler aan zet is mat. Meer resterende diepte = snellere mat =
             # extremere score, zodat de kortste mat gekozen wordt.
             if board.turn == chess.WHITE:
@@ -475,7 +526,7 @@ class ChessAgent(Agent):
                 value = MATE_SCORE + depth
             self._store_tt(key, depth, value, TT_EXACT)
             return value
-        if board.is_stalemate() or board.is_insufficient_material():
+        if drawn:
             self._store_tt(key, depth, 0.0, TT_EXACT)
             return 0.0
         if depth == 0:
@@ -494,9 +545,7 @@ class ChessAgent(Agent):
 
         if board.turn == chess.WHITE:  # maximaliseren
             value = float("-inf")
-            for move in self._ordered_moves(
-                board, entry.move if entry is not None else None, depth
-            ):
+            for move in self._move_iter(board, entry.move if entry is not None else None, depth, moves):
                 self._push(board, move)
                 value = max(value, self.minimax(board, depth - 1, alpha, beta))
                 self._pop(board)
@@ -511,9 +560,7 @@ class ChessAgent(Agent):
             return value
 
         value = float("inf")  # minimaliseren
-        for move in self._ordered_moves(
-            board, entry.move if entry is not None else None, depth
-        ):
+        for move in self._move_iter(board, entry.move if entry is not None else None, depth, moves):
             self._push(board, move)
             value = min(value, self.minimax(board, depth - 1, alpha, beta))
             self._pop(board)
@@ -529,30 +576,49 @@ class ChessAgent(Agent):
 
     # ------------------------------------------------------------- ordering
     def _ordered_moves(
-        self, board: Board, tt_move: Move | None = None, depth: int = 0
+        self, board: Board, tt_move: Move | None = None, depth: int = 0, moves: list[Move] | None = None
     ) -> list[Move]:
         """Legale zetten geordend op TT, promotie, slag en quiet heuristics."""
-        moves = list(board.legal_moves)
+        moves = list(board.legal_moves) if moves is None else moves
         self.rng.shuffle(moves)
-        ply_from_root = max(0, self._root_depth - depth)
-        killers = self.killer_moves.get(ply_from_root, ())
-
-        def score(move: Move) -> int:
-            if move == tt_move:
-                return 2_000_000
-            capture_score = self._capture_score(board, move)
-            if move.promotion:
-                return 1_500_000 + ORDER_VALUES[move.promotion] * 100 + capture_score
-            if capture_score:
-                return 1_000_000 + capture_score
-            if killers and move == killers[0]:
-                return 800_000 + self._history_score(board, move)
-            if len(killers) > 1 and move == killers[1]:
-                return 790_000 + self._history_score(board, move)
-            return self._history_score(board, move)
-
-        moves.sort(key=score, reverse=True)
+        killers = self.killer_moves.get(max(0, self._root_depth - depth), ())
+        moves.sort(key=lambda m: self._move_score(board, m, tt_move, killers), reverse=True)
         return moves
+
+    def _move_iter(self, board: Board, tt_move: Move | None, depth: int, moves: list[Move]):
+        """De zetten van een knoop in volgorde. ZOEK_SNEL: zonder schudden en met de volgorde pas bepaald als nodig."""
+        if heuristics_config.ZOEK_SNEL:
+            return self._staged_moves(board, tt_move, depth, moves)
+        return self._ordered_moves(board, tt_move, depth, moves)
+
+    def _staged_moves(self, board: Board, tt_move: Move | None, depth: int, moves: list[Move]):
+        """Dezelfde volgorde als _ordered_moves (zonder schudden), maar de slagen en de rest worden pas gesorteerd als
+        de vorige groep niet afsnijdt. De board is bij elke volgende zet weer teruggezet door de aanroeper (_pop)."""
+        killers = self.killer_moves.get(max(0, self._root_depth - depth), ())
+        if tt_move in moves:
+            yield tt_move
+        else:
+            tt_move = None
+        tactical, quiet = [], []
+        for move in moves:
+            if move != tt_move:
+                (tactical if move.promotion or board.is_capture(move) else quiet).append(move)
+        for group in (tactical, quiet):
+            yield from sorted(group, key=lambda m: self._move_score(board, m, None, killers), reverse=True)
+
+    def _move_score(self, board: Board, move: Move, tt_move: Move | None, killers) -> int:
+        if move == tt_move:
+            return 2_000_000
+        capture_score = self._capture_score(board, move)
+        if move.promotion:
+            return 1_500_000 + ORDER_VALUES[move.promotion] * 100 + capture_score
+        if capture_score:
+            return 1_000_000 + capture_score
+        if killers and move == killers[0]:
+            return 800_000 + self._history_score(board, move)
+        if len(killers) > 1 and move == killers[1]:
+            return 790_000 + self._history_score(board, move)
+        return self._history_score(board, move)
 
     def _history_key(self, board: Board, move: Move) -> tuple[bool, int, int]:
         return board.turn, move.from_square, move.to_square
