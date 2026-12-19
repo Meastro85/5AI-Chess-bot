@@ -54,7 +54,7 @@ De openingsheuristic bestaat sinds ticket 9. Ticket 10 en 11 maken die voor midd
 **Wat er veranderd is**
 - `fiveaichess/agents/chess_agent.py`: opnieuw geschreven, alleen `calculate_move`.
 - `fiveaichess/engines/example_engine.py`: bouwt `ChessAgent(MaterialUtility(), 5.0)`.
-- `tests/test_chess_agent.py`: 3 tests.
+- `tests/zoeker/test_chess_agent.py`: 3 tests.
 - Al eerder gedaan bij de opruiming: RL-bestanden verwijderd, `utilities/material_utility.py` toegevoegd.
 
 **Hoe het werkt**
@@ -87,7 +87,7 @@ De openingsheuristic bestaat sinds ticket 9. Ticket 10 en 11 maken die voor midd
 
 **Wat er veranderd is**
 - `fiveaichess/agents/chess_agent.py`: `minimax()` toegevoegd, `calculate_move` roept die aan, nieuwe parameter `depth` (standaard 2) en teller `nodes`.
-- `tests/test_chess_agent.py`: de tests van ticket 1 draaien op diepte 1, vijf nieuwe tests erbij (8 in totaal).
+- `tests/zoeker/test_chess_agent.py`: de tests van ticket 1 draaien op diepte 1, vijf nieuwe tests erbij (8 in totaal).
 
 **Hoe het werkt**
 1. `minimax(board, depth)` geeft altijd een score vanuit wit. De `flip_value`-truc uit ticket 1 is vervangen door max/min per niveau: is wit aan zet, dan het maximum van de scores van alle zetten, is zwart aan zet, dan het minimum.
@@ -122,7 +122,7 @@ De openingsheuristic bestaat sinds ticket 9. Ticket 10 en 11 maken die voor midd
 
 **Wat er veranderd is**
 - `fiveaichess/agents/chess_agent.py`: `minimax(board, depth, alpha, beta)` heeft twee extra parameters en `calculate_move` werkt alpha en beta ook op de wortel bij.
-- `tests/test_chess_agent.py`: de teltest van ticket 2 is vervangen door drie tests voor alpha-beta (10 tests in totaal).
+- `tests/zoeker/test_chess_agent.py`: de teltest van ticket 2 is vervangen door drie tests voor alpha-beta (10 tests in totaal).
 
 **Hoe het werkt**
 - `alpha`: de beste score die wit hierboven al zeker kan afdwingen. `beta`: de beste score die zwart hierboven al zeker kan afdwingen. Start: `alpha = -oneindig`, `beta = +oneindig`.
@@ -165,7 +165,7 @@ In de beginstelling is de winst extra groot omdat alle eerste antwoorden even ve
 
 **Wat er veranderd is**
 - `fiveaichess/agents/chess_agent.py`: nieuwe `_ordered_moves(board)` en `_capture_score(move)`; `calculate_move` en beide lussen in `minimax` gebruiken `_ordered_moves` in plaats van `board.legal_moves`. Nieuwe constante `ORDER_VALUES`.
-- `tests/test_chess_agent.py`: vijf nieuwe tests (15 in totaal).
+- `tests/zoeker/test_chess_agent.py`: vijf nieuwe tests (15 in totaal).
 
 **Hoe het werkt**
 1. `_capture_score` geeft 0 voor een gewone zet. Voor een slag geeft het `1000 + 10 * waarde(slachtoffer) - waarde(aanvaller)`. Dit is MVV-LVA: most valuable victim, least valuable attacker. Pion x dame gaat vóór dame x dame, en dame x dame gaat vóór dame x pion.
@@ -207,7 +207,7 @@ In de beginstelling is er niets te ordenen, want er zijn geen slagzetten. In het
 
 **Wat er veranderd is**
 - `fiveaichess/agents/chess_agent.py`: `rng` en parameter `seed`, schudden in `_ordered_moves`, `option_definitions` met `Depth`, `set_option`, en `calculate_move` leest `constraints["depth"]`. Nieuwe constanten `DEFAULT_DEPTH = 2`, `MIN_DEPTH = 1`, `MAX_DEPTH = 5`.
-- `tests/test_chess_agent.py`: zes nieuwe tests (21 in totaal).
+- `tests/zoeker/test_chess_agent.py`: zes nieuwe tests (21 in totaal).
 - `uci_engine.py` is niet aangepast.
 
 **Hoe het werkt**
@@ -253,7 +253,7 @@ Deel B, diepte
 - `fiveaichess/agents/chess_agent.py`: herschreven in drie delen: `calculate_move` kiest de modus, `_iterative_deepening` + `_search_root` doen de zoeklus, `_time_budget` rekent de denktijd uit. Nieuwe uitzondering `SearchTimeout`, nieuwe parameter `timed`, nieuwe velden `last_depth` en `_deadline`. `MAX_DEPTH` was 8 (was 5); sinds het inrichten van En Croissant is het 30, zodat de klok de diepte bepaalt.
 - `fiveaichess/engines/example_engine.py`: `ChessAgent(MaterialUtility(), 5.0, depth=8, timed=True)`.
 - `README.md`: sectie Minimax-agent bijgewerkt.
-- `tests/test_chess_agent.py`: negen nieuwe tests (30 in totaal) en twee tests aangepast aan `MAX_DEPTH`.
+- `tests/zoeker/test_chess_agent.py`: negen nieuwe tests (30 in totaal) en twee tests aangepast aan `MAX_DEPTH`.
 
 **Hoe het werkt**
 
@@ -334,7 +334,7 @@ UCI-controle: `go wtime 60000 btime 60000`, `go movetime 300` en `go depth 3` ge
 - Nog niet gedaan: stap 1 (CSV met `last_budget`, `last_depth`, knopen per seconde en een match met echte klok) en stap 4 (kalibratie, wedstrijden). Zonder die meting is niet bewezen dat het middenspel dieper zoekt.
 - Gevolg voor oude tests: `test_budget_from_clock_white_and_black` verwacht nu het budget maal `TIME_FACTOR_MG` (startstelling = fase 1,0).
 
-**Tests (eerst schrijven)** in `tests/test_tijdsbeheer.py`
+**Tests (eerst schrijven)** in `tests/zoeker/test_tijdsbeheer.py`
 - `_time_budget` met `movetime` geeft hetzelfde als vroeger.
 - Met `wtime` is het budget in een middenspelstelling groter dan in een eindspelstelling, en verschilt het van de oude waarde met precies de factor.
 - Continuïteit: een kleine stap in fase geeft een kleine stap in budget (ook bij `EG_BLEND_FROM` en `EG_BLEND_TO`).
@@ -356,9 +356,9 @@ UCI-controle: `go wtime 60000 btime 60000`, `go movetime 300` en `go depth 3` ge
 **Waarom nu.** Zonder meting weet je niet of een verbetering echt helpt. Een proef van 10 partijen met 9 winst gaf eerder een interval van 71 tot 100%. Daarmee zie je geen verbetering. Dit ticket bouwt het gereedschap, volgens je eigen regels: minstens 20 partijen, met interval, één verandering tegelijk.
 
 **Wat er veranderd is**
-- `fiveaichess/match.py` (nieuw): de logica, testbaar zonder Stockfish.
-- `scripts/play_match.py` (nieuw): het opdrachtregel-script.
-- `tests/test_match.py` en `tests/fake_uci_engine.py` (nieuw): 20 tests en een nep-UCI-engine (50 tests in totaal).
+- `fiveaichess/match/wedstrijd.py` (nieuw): de logica, testbaar zonder Stockfish.
+- `scripts/match/play_match.py` (nieuw): het opdrachtregel-script.
+- `tests/match/test_match.py` en `tests/match/fake_uci_engine.py` (nieuw): 20 tests en een nep-UCI-engine (50 tests in totaal).
 - `README.md`: rij in de scriptstabel en een korte sectie.
 
 **Hoe het werkt**
@@ -389,13 +389,13 @@ Stockfish (`StockfishPlayer`)
 
 **Uitvoer**
 - Terminal: per partij de uitslag, daarna per niveau W/R/V, score en interval, en het break-even niveau.
-- `reports/match.pgn`: alle partijen (nieuw bestand bij elke run), met de header `SkillLevel` en een opmerking waar de willekeurige opening eindigt. Handig om verliezen na te kijken in En Croissant.
+- `../reports/Games/match.pgn`: alle partijen (nieuw bestand bij elke run), met de header `SkillLevel` en een opmerking waar de willekeurige opening eindigt. Handig om verliezen na te kijken in En Croissant.
 - `reports/results.csv`: één rij per niveau met datum, label, engineversie, instellingen van de bot, seed en uitslag. Dit is je experimentenlogboek; gebruik `--label` om de versie te benoemen.
 
 **Gebruik** (vanuit de map `5AI-Chess-bot-main`, met de `.venv` waarin `python-chess` staat)
 
 ```
-python scripts\play_match.py --stockfish "C:\Users\vande\OneDrive\Documenten\UA ingenieur\3de jaarsvakken\AI\ChessBot\stockfish-windows-x86-64-universal (1)\stockfish\stockfish-windows-x86-64-universal.exe" --games 20 --skills 0,2,4,6 --label "ticket 6"
+python scripts\match\play_match.py --stockfish "C:\Users\vande\OneDrive\Documenten\UA ingenieur\3de jaarsvakken\AI\ChessBot\stockfish-windows-x86-64-universal (1)\stockfish\stockfish-windows-x86-64-universal.exe" --games 20 --skills 0,2,4,6 --label "ticket 6"
 ```
 
 Opties: `--skills` (0 tot 20), `--games` (even, standaard 20), `--bot-time` (0,1 s), `--bot-depth` (8), `--bot-fixed-depth N` (vaste diepte in plaats van de klok), `--sf-time` (0,05 s), `--opening-plies` (4), `--max-plies` (200), `--seed` (1), `--out`, `--csv`, `--label`. Het pad kan ook in `STOCKFISH_PATH` of `UCI_ENGINE_PATH` staan.
@@ -414,7 +414,7 @@ Opties: `--skills` (0 tot 20), `--games` (even, standaard 20), `--bot-time` (0,1
 - Een match is herhaalbaar, de openingen zijn gepaard en de kleuren wisselen.
 - De ChessAgent wint minstens de helft tegen de willekeurige speler; callbacks worden aangeroepen.
 - PGN is terug te lezen, het CSV-logboek krijgt de kop één keer.
-- `StockfishPlayer` en het hele script werken met een nep-UCI-engine (`tests/fake_uci_engine.py`) die `Skill Level` en een naam kent. Slechte argumenten (oneven aantal partijen, niveau 25) geven een foutmelding.
+- `StockfishPlayer` en het hele script werken met een nep-UCI-engine (`tests/match/fake_uci_engine.py`) die `Skill Level` en een naam kent. Slechte argumenten (oneven aantal partijen, niveau 25) geven een foutmelding.
 
 **Nulmeting (ticket 6, eerste echte run).** Stockfish 19, 20 partijen per niveau, bot 0,1 s per zet (max. diepte 8), Stockfish 0,05 s per zet, 4 willekeurige openingszetten, seed 1:
 
@@ -442,15 +442,15 @@ Conclusie: de bot verliest al tegen Skill Level 0. Dat ligt vooral aan de evalua
 **Doel.** De metingen duurden lang, omdat de partijen na elkaar werden gespeeld. Met `--workers N` speelt het script N partijparen tegelijk.
 
 **Wat er veranderd is**
-- `scripts/play_match.py` heeft de optie `--workers` (standaard 1, minstens 1). Een paar is partij 2k en 2k+1: dezelfde willekeurige opening met omgewisselde kleuren. Elk paar draait in een eigen proces met een eigen bot en een eigen Stockfish, via een `multiprocessing.Pool` (bij 1 worker zonder pool).
-- `run_match` in `fiveaichess/match.py` heeft een optie `ids`, zodat een proces alleen zijn eigen partijnummers speelt. De opening hangt nog steeds van `seed` en het paarnummer af.
+- `scripts/match/play_match.py` heeft de optie `--workers` (standaard 1, minstens 1). Een paar is partij 2k en 2k+1: dezelfde willekeurige opening met omgewisselde kleuren. Elk paar draait in een eigen proces met een eigen bot en een eigen Stockfish, via een `multiprocessing.Pool` (bij 1 worker zonder pool).
+- `run_match` in `fiveaichess/match/wedstrijd.py` heeft een optie `ids`, zodat een proces alleen zijn eigen partijnummers speelt. De opening hangt nog steeds van `seed` en het paarnummer af.
 - Elk paar krijgt een eigen zaad voor de bot (`seed + paarnummer`). De uitslag hangt dus niet af van het aantal workers, maar dezelfde `--seed` geeft iets andere partijen dan vóór dit ticket.
 - Partijen worden op de console getoond zodra een paar klaar is. In het PGN-bestand en het CSV-logboek staan ze daarna weer op volgorde.
 - Test: `test_cli_workers_gives_same_games_as_sequential` (4 partijen met 1 en met 2 workers: zelfde aantal partijen, zelfde witspeler en zwartspeler per partij, en `--workers 0` wordt geweigerd). Totaal nu 252 tests.
 
 **Gebruik**
 ```
-python scripts\play_match.py --stockfish "<pad naar stockfish.exe>" --games 50 --skills 0 --opening-plies 0 --bot-opening --bot-midgame --workers 4 --label "openingen + middenspel" --out reports\m_open_mid.pgn
+python scripts\match\play_match.py --stockfish "<pad naar stockfish.exe>" --games 50 --skills 0 --opening-plies 0 --bot-opening --bot-midgame --workers 4 --label "openingen + middenspel" --out reports\m_open_mid.pgn
 ```
 
 **Let op: de klok.** De bot zoekt met een tijdslimiet per zet. Staan er meer processen aan dan er vrije CPU-kernen zijn, dan krijgt de bot minder rekenkracht en speelt hij zwakker. Kies N rond je aantal kernen min 1 of 2, of meet met `--bot-fixed-depth`, waar dit niet speelt. Het script waarschuwt hiervoor bij `--workers` groter dan 1 zonder vaste diepte.
@@ -470,7 +470,7 @@ python scripts\play_match.py --stockfish "<pad naar stockfish.exe>" --games 50 -
 
 **Wat er veranderd is**
 - `fiveaichess/agents/chess_agent.py` (door jou geschreven, door mij nagekeken): `MAX_QUIESCENCE_DEPTH = 8`, de parameter `use_quiescence` (standaard `False`), `_capture_moves`, `_quiescence` en `quiescence_search`. In `minimax` roept `depth == 0` de quiescence aan als de optie aanstaat.
-- `tests/test_quiescence.py`: 32 tests (nieuw geschreven, zie hieronder). In totaal 82 tests.
+- `tests/zoeker/test_quiescence.py`: 32 tests (nieuw geschreven, zie hieronder). In totaal 82 tests.
 
 **Hoe het werkt**
 1. `_capture_moves` geeft alle legale slagzetten (en-passant inbegrepen, want `is_capture` telt die mee), beste slag eerst volgens MVV-LVA (`_capture_score` uit ticket 4).
@@ -490,7 +490,7 @@ python scripts\play_match.py --stockfish "<pad naar stockfish.exe>" --games 50 -
 - `_tick()` ontbrak, waardoor de bot de tijdslimiet kon overschrijden.
 - De recursie riep `quiescence_search` aan in plaats van `_quiescence`. Het perspectief werd dan bij elke stap opnieuw omgezet (tweemaal een teken omdraaien heft zichzelf op), waardoor de slagzetten nooit iets opleverden.
 
-**Tests (32, `tests/test_quiescence.py`)**
+**Tests (32, `tests/zoeker/test_quiescence.py`)**
 - `_capture_moves`: leeg in de beginstelling, alleen slagen, beste slachtoffer eerst, en-passant erbij, bord ongewijzigd.
 - Waarde: rustige stelling is gelijk aan de statische waarde; een vrije pion (+1); een hangende dame voor wit (+5) en voor zwart (-5); spiegelstellingen geven tegengestelde waarden; een beschermde pion wordt niet geslagen (wit en zwart); een slagreeks wordt gevolgd; diepte 0 is de stand pat.
 - Mat: een slag die mat zet geeft `MATE_SCORE`; de speler aan zet die mat staat geeft de slechtste waarde, voor wit en zwart.
@@ -500,9 +500,9 @@ python scripts\play_match.py --stockfish "<pad naar stockfish.exe>" --games 50 -
 - Koppeling met minimax: de optie staat standaard uit; zonder quiescence slaat de dame op diepte 1 een beschermde pion (verliest de dame); met quiescence niet, voor wit en voor zwart; een gratis dame wordt nog steeds genomen; de bot speelt legale zetten en laat het bord ongewijzigd.
 - Controle van de tests zelf: vijf bekende fouten (recursie via de buitenste functie, matscore met kleur, omgekeerde ordening, `_tick` weg, stand pat niet omdraaien voor zwart) zijn één voor één in een kopie ingebouwd. Elke fout laat minstens één test falen (1 tot 8 tests).
 
-**Bevinding bij het nakijken.** `tests/test_quiescence.py` bevatte op 30 november een kopie van `chess_agent.py` in plaats van tests (pytest vond daardoor 0 tests, zonder foutmelding). Het bestand is vervangen door de echte tests. Draai na elke wijziging `python -m pytest -q tests` en controleer dat het aantal tests klopt (nu 82).
+**Bevinding bij het nakijken.** `tests/zoeker/test_quiescence.py` bevatte op 30 november een kopie van `chess_agent.py` in plaats van tests (pytest vond daardoor 0 tests, zonder foutmelding). Het bestand is vervangen door de echte tests. Draai na elke wijziging `python -m pytest -q tests` en controleer dat het aantal tests klopt (nu 82).
 
-**Gebruik.** `use_quiescence` staat standaard uit. In code: `ChessAgent(MaterialUtility(), 5.0, depth=8, timed=True, use_quiescence=True)`. In `scripts/play_match.py` zet je het aan met `--bot-quiescence` (nieuw; de uitvoer meldt dan "met quiescence"). `fiveaichess/engines/example_engine.py` zet de optie nog niet aan, dus de bot in En Croissant speelt nog zonder quiescence.
+**Gebruik.** `use_quiescence` staat standaard uit. In code: `ChessAgent(MaterialUtility(), 5.0, depth=8, timed=True, use_quiescence=True)`. In `scripts/match/play_match.py` zet je het aan met `--bot-quiescence` (nieuw; de uitvoer meldt dan "met quiescence"). `fiveaichess/engines/example_engine.py` zet de optie nog niet aan, dus de bot in En Croissant speelt nog zonder quiescence.
 
 **Meting tegen Stockfish.** Stockfish 19, Skill Level 0, 50 partijen per run, bot 0,1 s per zet (max. diepte 8), Stockfish 0,05 s per zet, 4 willekeurige openingszetten, seed 1. Beide runs zijn identiek behalve de quiescence. Rijen in `reports/results.csv`, labels `ticket 8 zonder q` en `ticket 8 met q`.
 
@@ -540,9 +540,9 @@ python scripts\play_match.py --stockfish "<pad naar stockfish.exe>" --games 50 -
 - `fiveaichess/heuristics/config.py` (nieuw): alle gewichten en drempels als beginwaarden.
 - `fiveaichess/heuristics/opening.py` (nieuw): features, profiel, tegenstandertoestand, einde van de opening en `rank_moves`.
 - `fiveaichess/agents/chess_agent.py`: nieuwe parameter `use_opening` (standaard `False`), `_safe_moves` en `_opening_move`. In `calculate_move` komt de openingscontrole vóór het kopiëren van het bord, omdat de zettenlijst nodig is om de opening te vergrendelen.
-- `scripts/play_match.py`: schakelaar `--bot-opening`.
-- `scripts/analyse_opening.py` (nieuw): meet de openingskwaliteit uit PGN-bestanden (materiaal, ontwikkeling, rokade, 1.c4).
-- `tests/test_opening.py` (nieuw): 27 tests. In totaal 109 tests (met ticket 9b: zie daar).
+- `scripts/match/play_match.py`: schakelaar `--bot-opening`.
+- `scripts/match/analyse_opening.py` (nieuw): meet de openingskwaliteit uit PGN-bestanden (materiaal, ontwikkeling, rokade, 1.c4).
+- `tests/heuristieken/test_opening.py` (nieuw): 27 tests. In totaal 109 tests (met ticket 9b: zie daar).
 
 **Hoe het werkt**
 
@@ -578,7 +578,7 @@ Daarna gebruikt de agent de gewone zoektocht.
 
 **Zo ziet het eruit.** Drie openingen met de bot als wit en zwart (diepte 3, `use_opening=True`, seeds 1 tot 3) begonnen allemaal met 1.c4 e5 2.Pc3 Pc6 3.Pf3 Pf6. Daarna volgden g3, d3 of e3 (soms met Lg2), en bij twee van de drie partijen de rokade vóór zet 8. Dat lijkt op de Engelse opening, met variatie in de zetten na 3...Pf6. Na het einde van de opening (hier bij zet 7 tot 12, door trigger D) speelt de zoeker; die zetten zeggen niets over de heuristic.
 
-**Tests (27, `tests/test_opening.py`)**
+**Tests (27, `tests/heuristieken/test_opening.py`)**
 - Wit speelt 1.c4 als eerste zet, met duidelijk voorsprong op de rest. Zwart antwoordt op c4 met ...e5.
 - Profiel actief na c4, uit na d4 of na c4 met d4; spiegeling voor zwart geeft dezelfde score.
 - Transpositie: twee zettenvolgorden naar dezelfde stelling geven dezelfde score.
@@ -594,9 +594,9 @@ Daarna gebruikt de agent de gewone zoektocht.
 - Zonder opening (zelfde instellingen, ticket 8 zonder q): score 0,150 (0,060 tot 0,240), gemiddeld 75,3 plies.
 - Conclusie: geen meetbaar verschil in score.
 
-**Waarom deze meting de heuristic nauwelijks test.** `play_match.py` speelt eerst 4 willekeurige zetten voor beide kanten (bijvoorbeeld 1.b4 d6 2.f3 Pa6). Daarna pas begint de bot, in een stelling zonder pion op c4. Geteld in `reports/match_opening.pgn`: van de 2063 zetten van de bot kwamen er 159 (7,7%) van de heuristic, ongeveer 3 per partij. Alle andere zetten spelen de zoekboom en de veiligheidscontrole. De score meet dus vooral de zoeker.
+**Waarom deze meting de heuristic nauwelijks test.** `play_match.py` speelt eerst 4 willekeurige zetten voor beide kanten (bijvoorbeeld 1.b4 d6 2.f3 Pa6). Daarna pas begint de bot, in een stelling zonder pion op c4. Geteld in `../reports/Games/match_opening.pgn`: van de 2063 zetten van de bot kwamen er 159 (7,7%) van de heuristic, ongeveer 3 per partij. Alle andere zetten spelen de zoekboom en de veiligheidscontrole. De score meet dus vooral de zoeker.
 
-**Openingskwaliteit (`scripts/analyse_opening.py`).** Dit script kijkt per partij naar de stelling 10 zetten (20 plies) nadat de willekeurige opening eindigde, vanuit de bot. Dezelfde 3 runs (50 partijen, 4 willekeurige zetten):
+**Openingskwaliteit (`scripts/match/analyse_opening.py`).** Dit script kijkt per partij naar de stelling 10 zetten (20 plies) nadat de willekeurige opening eindigde, vanuit de bot. Dezelfde 3 runs (50 partijen, 4 willekeurige zetten):
 
 - Zonder opening (zonder q): gemiddeld 0,92 ontwikkelde lichte stukken, 0 keer gerokeerd, 7 partijen met 2 of meer materiaal verloren.
 - Met quiescence: 1,06 ontwikkelde stukken, 0 keer gerokeerd, 5 partijen met materiaalverlies van 2 of meer.
@@ -608,7 +608,7 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
 
 **Gebruik**
 - In code: `ChessAgent(MaterialUtility(), 5.0, depth=8, timed=True, use_opening=True)`.
-- Wedstrijd: `python scripts\play_match.py --stockfish "<pad>" --games 50 --skills 0 --bot-opening --label "ticket 9"` (de uitvoer meldt "met openingsheuristic").
+- Wedstrijd: `python scripts\match\play_match.py --stockfish "<pad>" --games 50 --skills 0 --bot-opening --label "ticket 9"` (de uitvoer meldt "met openingsheuristic").
 - `example_engine.py` heeft de optie nog niet aan.
 
 **Bewuste afwijkingen en beperkingen (niet verborgen)**
@@ -633,8 +633,8 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
 - `config.py`: `ITALIAN_GOALS`, `ITALIAN_BLACK_GOALS`, `ITALIAN_PENALTIES`, `E4_DEFENDED_BONUS`, de toestand `opp_d5_break` en `WHITE_PROFILES = ("english", "italian")`.
 - `opening.py`: `_italian_flags` (wit) en `_italian_black_flags` (zwart), `_kind`/`active_profile(board, color, profiles)`, `_italian_state`, uitbreiding van `_profile_done` en `_trigger` (familie in plaats van een ja/nee), `rank_moves(board, profiles)`.
 - `chess_agent.py`: bij zet 1 als wit kiest de bot willekeurig een profiel uit `WHITE_PROFILES` (met zijn eigen seed). Vanaf zet 2 beslist alleen het bord.
-- `scripts/analyse_opening.py`: telt nu zowel 1.c4 als 1.e4 als eerste zet.
-- `tests/test_opening.py`: 27 naar 43 tests. In totaal 125 tests.
+- `scripts/match/analyse_opening.py`: telt nu zowel 1.c4 als 1.e4 als eerste zet.
+- `tests/heuristieken/test_opening.py`: 27 naar 43 tests. In totaal 125 tests.
 
 **Hoe het werkt**
 - Wit-profiel: actief met een pion op e4 zonder c4, zodra zwart ...e5 speelde (of direct na 1.e4). Doelen: e4 3,0; Pf3 2,0; loper op c4, b3 of a2 2,0; c3 1,0; d3 1,0; rokade vóór ply 14 0,5; Pbd2 of Te1 1,0. Straffen: Pg5 of d4 zonder c3 of een vroege h3/a4, telkens vóór 3 ontwikkelde lichte stukken.
@@ -663,7 +663,7 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
 - `config.py`: `CARO_GOALS`, `CARO_PENALTIES`, `CARO_CASTLE_BEFORE_PLY` (16), `BLACK_VS_E4 = ("italian", "caro")` en twee toestandsfactoren (`opp_advance`, `opp_classical`).
 - `opening.py`: `_caro` (profiel actief), `_caro_flags`, `_caro_state` (acht toestanden van wit), uitbreiding van `_kind`, `profile_score`, `opponent_state`, `_profile_done` en `_trigger` (familie `caro`).
 - `chess_agent.py`: bij 1.e4 kiest de bot als zwart willekeurig tussen ...e5 en ...c6 (`BLACK_VS_E4`; met ticket 9d ook ...e6). Daarna beslist het bord.
-- `tests/test_opening.py`: 43 naar 75 tests. In totaal 157 tests (met ticket 9d: zie daar).
+- `tests/heuristieken/test_opening.py`: 43 naar 75 tests. In totaal 157 tests (met ticket 9d: zie daar).
 
 **Hoe het werkt**
 - Actief voor zwart: geen pion op e5 of c5, een d-pion op d7 of d5 (of al geruild, voor Klassiek), en ...c6 gespeeld of nog mogelijk met c7 en d7 op hun plek. Daarbij een witte pion op e4 of e5 (of een wit paard op e4), de Ruil-structuur (...cxd5), of de Slavische structuur (c6 en d5, nog geen ...e6). ...c6 gaat vóór ...d5 in het profiel, dus 1.e4 d5 (Scandinavisch) krijgt geen profiel en de bot kiest ...c6.
@@ -692,7 +692,7 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
 **Wat er veranderd is**
 - `config.py`: `FRENCH_GOALS`, `FRENCH_PENALTIES`, `FRENCH_CASTLE_BEFORE_PLY` (16), vier toestandsfactoren en `BLACK_VS_E4 = ("italian", "caro", "french")`.
 - `opening.py`: `_french` (profiel actief), `_french_flags`, `_french_state` (zeven toestanden van wit), uitbreiding van `_kind`, `profile_score`, `opponent_state`, `_profile_done` en `_trigger` (familie `french`). In `_caro` kwam de voorwaarde dat ...c6 nog mogelijk is alleen zolang zwart geen ...e6 speelde, zodat 1.e4 e6 niet naar Caro-Kann gaat.
-- `tests/test_opening.py`: 75 naar 107 tests. In totaal 189 tests (met ticket 9e: zie daar).
+- `tests/heuristieken/test_opening.py`: 75 naar 107 tests. In totaal 189 tests (met ticket 9e: zie daar).
 
 **Hoe het werkt**
 - Actief voor zwart: ...e6 gespeeld (of ...exd5), geen pion op e5, een d-pion op d7 of d5 (of geruild), en wit met een pion op e4 of e5 (of een paard op e4). Zonder ...d5 maar met ...c5 is het Siciliaans en blijft dat bij het Engelse profiel. ...c6 vóór ...e6 blijft Caro-Kann.
@@ -721,7 +721,7 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
 **Wat er veranderd is**
 - `config.py`: `SICILIAN_GOALS`, `SICILIAN_PENALTIES`, `SICILIAN_CASTLE_BEFORE_PLY` (16), zes toestandsfactoren en `BLACK_VS_E4` met `"sicilian"`.
 - `opening.py`: `_sicilian` (profiel actief), `_sicilian_flags`, `_sicilian_state` (zes toestanden van wit), uitbreiding van `_kind`, `profile_score`, `opponent_state`, `_profile_done` en `_trigger` (familie `sicilian`, met tegengestelde rokade). In `_caro` kwam de eis dat wit nog een d-pion heeft bij de Ruil-structuur, anders ziet de code een geruild Siciliaans als Caro-Kann.
-- `tests/test_opening.py`: 107 naar 134 tests. In totaal 216 tests. Twee oude tests veranderden: 1.e4 c5 gaf eerder het gespiegelde Engelse profiel en geeft nu het Siciliaanse.
+- `tests/heuristieken/test_opening.py`: 107 naar 134 tests. In totaal 216 tests. Twee oude tests veranderden: 1.e4 c5 gaf eerder het gespiegelde Engelse profiel en geeft nu het Siciliaanse.
 
 **Hoe het werkt**
 - Actief voor zwart: een pion op c5 (of de c-pion is tegen wits d-pion geruild) terwijl wit een pion op e4 of e5 heeft. Het gaat vóór het Italiaanse profiel (Sveshnikov heeft c5 én e5), maar ná Caro-Kann en Frans. Zonder witte e4 blijft ...c5 het gespiegelde Engelse profiel (bijvoorbeeld 1.Pf3 c5).
@@ -750,7 +750,7 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
 **Wat er veranderd is**
 - `config.py`: `LONDON_GOALS`, `LONDON_PENALTIES`, `LONDON_CASTLE_BEFORE_PLY` (16), `LONDON_MAX_PLY` (26), twee toestandsfactoren (`opp_e5_break`, `opp_c5_qb6`), twee drukbonussen (`opp_kid` op e5, `opp_dutch` op e4) en `WHITE_PROFILES` met `"london"`.
 - `opening.py`: `_london` (profiel actief), `_london_flags`, `_london_state` (zes toestanden van zwart), uitbreiding van `FAMILY`, `_kind`, `profile_score`, `opponent_state`, `_profile_done` en `_trigger` (familie `london`: eigen `max_ply`, trigger G en I).
-- `tests/test_opening.py`: 134 naar 157 tests. Drie oude asserts veranderden: 1.d4 gaf eerder geen profiel en geeft nu Londen, en de agent kiest bij zet 1 nu c4, e4 of d4.
+- `tests/heuristieken/test_opening.py`: 134 naar 157 tests. Drie oude asserts veranderden: 1.d4 gaf eerder geen profiel en geeft nu Londen, en de agent kiest bij zet 1 nu c4, e4 of d4.
 
 **Hoe het werkt**
 - Actief voor wit: een pion op d4 en geen witte pion op c4 of e4. Dat sluit Engels (c4 zonder d4) en Italiaans (e4) uit, dus de drie witte profielen overlappen niet. Geen zwarte versie.
@@ -802,7 +802,7 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
 - Fix B (`_c3`): het c3-systeem is alleen nog actief tegen ...c5. `c3_french` en `c3_caro` zijn weg uit `STATE_FACTORS` en `_c3_state`.
 - `config.py`: `F_MIN_CENTER_PAWNS` (F pas bij de tweede centrumruil voor caro, sicilian, french, catalan, qgd), `TENSION_LENIENT_FAMILIES` (trigger D zonder "onbeschermd"), `EXTRA_PLIES_AFTER_GOALS_BY_FAMILY` (8 plies voor london, catalan, italian, kid, caro, qgd), `PLAN_UNTIL_PLY` (20), `KID_H_FROM_PLY` (20) en `PLANS` (fase-2-doelen per profiel).
 - `opening.py`: `_plan_flags` en `_plan_score`; `profile_score` telt fase-2-doelen alleen als `_profile_done` waar is en vóór ply 20. `_tension` kreeg een `lenient`-parameter. Londen: het gedekte paard op e5 is een doel geworden in plaats van trigger G (de f4-pion blijft G); `_profile_done` laat Pe5 gelden als de Pf3-plek.
-- Tests: `test_opening.py` 218 naar 255; nieuw `tests/test_opening_book.py` (9 tests, 12 hoofdlijnen). Volledige suite: 652 passed, 4 skipped.
+- Tests: `test_opening.py` 218 naar 255; nieuw `tests/heuristieken/test_opening_book.py` (9 tests, 12 hoofdlijnen). Volledige suite: 652 passed, 4 skipped.
 
 **Resultaat (gemeten vanuit de kant die het profiel bezit, 12 lijnen)**
 - Gemiddeld einde zet 7,9. Vóór de wijziging was de meting (beide kanten door elkaar) 6,7; die twee zijn niet exact vergelijkbaar. Het doel uit de spec (8,5) is niet gehaald.
@@ -850,8 +850,8 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
 - `fiveaichess/utilities/middlegame_utility.py` (nieuw): `MiddlegameUtility`, dezelfde `Utility`-interface als `MaterialUtility`; de waarde is in pionnen en vanuit wit, zodat zoeker en quiescence niets hoeven te weten.
 - `config.py`: `MG_*`-waarden en `MG_WEIGHTS` (één gewicht per kenmerk).
 - `chess_agent.py`: de veiligheidscontrole van de opening (`_safe_moves`) rekent altijd met materiaal, ook als de zoeker een andere evaluatie gebruikt. Anders zou een positionele term een goede openingszet laten afvallen.
-- `scripts/play_match.py`: schakelaar `--bot-midgame`.
-- `tests/test_middlegame.py` (nieuw): 34 tests. In totaal 251 tests.
+- `scripts/match/play_match.py`: schakelaar `--bot-midgame`.
+- `tests/heuristieken/test_middlegame.py` (nieuw): 34 tests. In totaal 251 tests.
 
 **Wat de evaluatie telt (beginwaarden in cp)**
 - Materiaal: pion 100, paard 320, loper 330, toren 500, dame 900; loperpaar +30; tempo +10 voor de speler aan zet.
@@ -889,12 +889,12 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
   - `evaluate_game`: blendt middenspel en eindspel lineair naar de fasewaarde: alleen middenspel boven 0,45, alleen eindspel onder 0,25. De overgang is stateloos (UCI geeft geen geschiedenis), en doordat hij continu is, is hysterese niet nodig.
 - `fiveaichess/utilities/endgame_utility.py`: `EndgameUtility` (zelfde interface als `MiddlegameUtility`, in pionnen vanuit wit).
 - `config.py`: alle `EG_*` gewichten.
-- `scripts/play_match.py`: optie `--bot-endgame` (vervangt `--bot-midgame`; de eindspel-utility bevat het middenspel al).
+- `scripts/match/play_match.py`: optie `--bot-endgame` (vervangt `--bot-midgame`; de eindspel-utility bevat het middenspel al).
 - `fiveaichess/agents/chess_agent.py`: de zoeker werkt nu op `board.copy()` met zetgeschiedenis in plaats van `copy(stack=False)`, zodat herhaalde stellingen over de partij heen herkend worden.
 
 **Afwijking van de spec.** De mop-up-weging voor de afstand tussen de koningen staat op 10 in plaats van 4. Met 4 won de bot K+T tegen K op diepte 3 maar 4 van de 6 keer (tegen een willekeurige verdediger), met 10 6 van de 6. K+D won hij steeds.
 
-**Tests** (`tests/test_endgame.py`, 38; plus 1 in `tests/test_match.py`; totaal 291): fasewaarde, onvoldoende materiaal (11 stellingen), mop-up exact, loper + paard naar de juiste hoek, vrijpion exact, de modificaties met `monkeypatch` van de config (een gewicht moet de score alleen veranderen als de stelling erom vraagt), schaalfactoren, kleur wisselen en spiegelen geeft dezelfde waarde voor de speler aan zet, herhaling, blend en de utility. Twee partijtests: de bot geeft mat met K+D tegen een willekeurige verdediger binnen 50 zetten, en laat de toren niet staan.
+**Tests** (`tests/heuristieken/test_endgame.py`, 38; plus 1 in `tests/match/test_match.py`; totaal 291): fasewaarde, onvoldoende materiaal (11 stellingen), mop-up exact, loper + paard naar de juiste hoek, vrijpion exact, de modificaties met `monkeypatch` van de config (een gewicht moet de score alleen veranderen als de stelling erom vraagt), schaalfactoren, kleur wisselen en spiegelen geeft dezelfde waarde voor de speler aan zet, herhaling, blend en de utility. Twee partijtests: de bot geeft mat met K+D tegen een willekeurige verdediger binnen 50 zetten, en laat de toren niet staan.
 
 **Mutatiecontrole.** 40 fouten in een kopie van `endgame.py` (omgekeerde kleur, verkeerde rij of hoek, `<` voor `<=`, weggelaten term, enzovoort): alle 40 worden door minstens één test gevangen.
 
@@ -916,12 +916,12 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
 **Doel.** Trainingsdata (x = kenmerken, y = Stockfish-beoordeling) voor het middenspel- en het eindspelnetwerk, uit de open dataset `Lichess/chess-position-evaluations` (CC0). De dataset wordt gestreamd en niet gedownload. Dit ticket bouwt alleen de pijplijn voor middenspel en eindspel; de opening krijgt een eigen, kleine dataset met Stockfish als leraar (nog open).
 
 **Wat er gebouwd is**
-- `fiveaichess/dataset.py` (alleen python-chess nodig):
+- `fiveaichess/trainingsdata/dataset.py` (alleen python-chess nodig):
   - `best_per_position`: per stelling de diepste evaluatie (rijen van dezelfde stelling moeten achter elkaar staan; een stelling die later terugkomt wordt overgeslagen).
   - `check_sign`: bepaalt of `cp` vanuit wit of vanuit de speler aan zet is, via de correlatie met het materiaalverschil.
   - `make_records`: laat mat, ontbrekende `cp`, te lage diepte, ongeldige of afgelopen stellingen en onvoldoende materiaal weg en telt waarom. De fasewaarde bepaalt of een stelling bij het middenspel (boven `--grens`, standaard 0,35) of het eindspel hoort. Het label is `cp` vanuit wit, afgekapt op `--clip` (standaard 1000).
   - `write_dataset`: schrijft `<fase>_train.csv` en `<fase>_test.csv`. De splitsing hangt van een hash van de FEN (zonder zetnummers) af, dus dezelfde stelling komt nooit in beide delen.
-- `scripts/maak_dataset.py`: de opdrachtregel (stream via de bibliotheek `datasets`, of een lokaal parquet- of jsonl-bestand met `--bestand`). Zonder `--cp-van` weigert het te schrijven, zodat het teken van `cp` altijd eerst gecontroleerd wordt.
+- `scripts/data/maak_dataset.py`: de opdrachtregel (stream via de bibliotheek `datasets`, of een lokaal parquet- of jsonl-bestand met `--bestand`). Zonder `--cp-van` weigert het te schrijven, zodat het teken van `cp` altijd eerst gecontroleerd wordt.
 - `endgame.py` heeft nu `endgame_features` en `eg_weights`: dezelfde berekening als voorheen, maar de kenmerken en gewichten zijn los opvraagbaar. De eindspelscores zijn niet veranderd (de 38 bestaande tests slagen ongewijzigd).
 
 **Wat een rij bevat.** `fen`, `aan_zet`, `diepte`, `fase`, `schaal`, `cp_wit` en daarna de kenmerken, elk als *wit min zwart*:
@@ -929,7 +929,7 @@ De heuristic ontwikkelt dus meer stukken en rokeert vaker, zoals bedoeld. Het aa
 - eindspel: `material`, `king_centre`, `doubled`, `isolated`, `backward`, `mobility`, `rook_seventh`, `passed`, `king_near_passed`, `rook_behind` en `mopup`. De som van gewicht maal kenmerk, maal `schaal`, plus de tempo-bonus (maal `schaal`), is de evaluatie vanuit de speler aan zet. De kolom `schaal` is de remise-schaalfactor.
 Dat dit klopt controleren de tests: ze rekenen de evaluatie na uit de kenmerken.
 
-**Tests** (`tests/test_dataset.py`, 16; totaal 308): diepste rij en dubbele stellingen, vaste splitsing, teken van `cp`, filters met telling, label en afkappen, fasegrens, de nareken-tests voor middenspel en eindspel (inclusief weinig stukken en een verkeerde loper), het schrijven van bestanden zonder lek tussen train en test en de weigering zonder `--cp-van`.
+**Tests** (`tests/data/test_dataset.py`, 16; totaal 308): diepste rij en dubbele stellingen, vaste splitsing, teken van `cp`, filters met telling, label en afkappen, fasegrens, de nareken-tests voor middenspel en eindspel (inclusief weinig stukken en een verkeerde loper), het schrijven van bestanden zonder lek tussen train en test en de weigering zonder `--cp-van`.
 
 **Mutatiecontrole.** 21 fouten in `dataset.py` en 10 in de nieuwe eindspelkenmerken: alle gevangen. Eerst overleefden er zeven; daarvoor kwamen vier extra tests (weinig stukken voor de koningsschaal, afkappen naar boven, rijen zonder `cp` en `mate`, ongeldige en onvoldoende stellingen) en één stelling met een verkeerde loper.
 
@@ -948,24 +948,24 @@ Dat dit klopt controleren de tests: ze rekenen de evaluatie na uit de kenmerken.
 **Doel.** Gewichten die je traint blijven bewaard en worden daarna automatisch gebruikt wanneer je de bot start: in En Croissant, in `play_match.py` en in de tests, zonder dat je ze elke keer opnieuw moet doorgeven. Nu is het precies dat doorgeven wat je vergeet.
 
 **Wat er nu gebeurt (uit de code gelezen)**
-- `scripts/train_middenspel.py` schrijft de gewichten alleen weg met `--export`. Zonder `--export` verschijnen ze alleen op het scherm en gaan ze verloren. `optimaliseer_middenspel.py` bewaart alleen een CSV met resultaten.
+- `scripts/training/train_middenspel.py` schrijft de gewichten alleen weg met `--export`. Zonder `--export` verschijnen ze alleen op het scherm en gaan ze verloren. `optimaliseer_middenspel.py` bewaart alleen een CSV met resultaten.
 - Gewichten worden alleen geladen via `--mg-gewichten` in `play_match.py` of via de omgevingsvariabele `FIVEAICHESS_MG_WEIGHTS`. Anders gelden de beginwaarden (v0) uit `config.py`.
-- `fiveaichess.bat` en `engines/example_engine.py` laden niets. Draai je de bot in En Croissant, dan speelt hij dus met v0, ook al staat `data/gewichten/mg_weights_v1.json` klaar (tenzij de omgevingsvariabele bij jou in Windows is gezet; dat heb ik niet kunnen zien).
+- `fiveaichess.bat` en `engines/example_engine.py` laden niets. Draai je de bot in En Croissant, dan speelt hij dus met v0, ook al staat `fiveaichess/gewichten/mg_weights_v1.json` klaar (tenzij de omgevingsvariabele bij jou in Windows is gezet; dat heb ik niet kunnen zien).
 - Er is geen enkele plek waar je kan zien welke gewichten een gestarte bot gebruikt (alleen `play_match.py` zet de naam in de uitvoer en in `results.csv`).
 - `play_self.py` en `play_engine.py` heb ik niet nagekeken.
 
 **Wat er gebouwd is (4 december)**
-- `config.py`: `weights_file_to_load()` (volgorde: omgevingsvariabele, dan `data/gewichten/actief.json`, dan v0; het pad wordt vanaf de projectmap gezocht), `set_active_mg_weights(pad)` schrijft `actief.json`, `load_mg_weights("geen")` zet v0 terug en `MG_DEFAULT` houdt de beginwaarden. Een kapotte wijzer geeft een `ValueError` met het pad; een wijzer naar een ontbrekend gewichtenbestand een `FileNotFoundError` (geen stille terugval op v0).
+- `config.py`: `weights_file_to_load()` (volgorde: omgevingsvariabele, dan `fiveaichess/gewichten/actief.json`, dan v0; het pad wordt vanaf de projectmap gezocht), `set_active_mg_weights(pad)` schrijft `actief.json`, `load_mg_weights("geen")` zet v0 terug en `MG_DEFAULT` houdt de beginwaarden. Een kapotte wijzer geeft een `ValueError` met het pad; een wijzer naar een ontbrekend gewichtenbestand een `FileNotFoundError` (geen stille terugval op v0).
 - `train_middenspel.py`: `--export --actief` zet de nieuwe gewichten als standaard (`--actief` zonder `--export` is een fout); zonder `--export` volgt een melding dat de gewichten verloren gaan (niet bij `--stil`).
 - `play_match.py`: `--mg-gewichten geen` geeft v0; zonder de optie geldt `actief.json`. De naam van de gebruikte gewichten komt in de uitvoer en in het label van `results.csv`, ook als ze uit `actief.json` komen.
 - `uci_engine.py`: `id name` krijgt de bestandsnaam erbij, bijvoorbeeld `ChessAgent (mg_weights_v1)`.
-- `tests/conftest.py` zet `FIVEAICHESS_MG_WEIGHTS=geen`, zodat de tests altijd met v0 rekenen; `tests/test_gewichten_actief.py` (6 tests). Totaal 333 geslaagd, 1 overgeslagen (torch niet geïnstalleerd in mijn testomgeving: `test_nn_middenspel.py` is daar niet gedraaid).
+- `tests/conftest.py` zet `FIVEAICHESS_MG_WEIGHTS=geen`, zodat de tests altijd met v0 rekenen; `tests/modellen/test_gewichten_actief.py` (6 tests). Totaal 333 geslaagd, 1 overgeslagen (torch niet geïnstalleerd in mijn testomgeving: `test_nn_middenspel.py` is daar niet gedraaid).
 - Bewust niet gedaan: een apart script `zet_actief.py` (voor een bestaand bestand schrijf je `actief.json` met `{"mg": "mg_weights_v1.json"}` of roep je `set_active_mg_weights` aan) en wijzers voor fase 2.
 - `actief.json` staat er nu nog niet: je moet zelf kiezen welke versie actief wordt. `mg_weights_v1.json` is nog niet tegen Stockfish gemeten.
 
 **Stappen (het plan)**
 1. **Niets meer kwijtraken bij het trainen.** Aan het einde van `train_middenspel.py` zonder `--export` een duidelijke melding tonen ("gewichten niet vastgezet, gebruik --export"). Eenvoudigste variant; de alternatieven (altijd exporteren, of vragen) komen later als je dat prettiger vindt.
-2. **Een wijzer naar de actieve gewichten.** Bestand `data/gewichten/actief.json` met `{"mg": "mg_weights_v1.json"}`. `config.py` laadt bij het importeren in deze volgorde: omgevingsvariabele `FIVEAICHESS_MG_WEIGHTS`, dan `actief.json`, dan de beginwaarden. Het pad wordt gezocht vanaf de projectmap (`Path(__file__)`), niet vanaf de huidige map, zodat `fiveaichess.bat` en de tests hetzelfde vinden.
+2. **Een wijzer naar de actieve gewichten.** Bestand `fiveaichess/gewichten/actief.json` met `{"mg": "mg_weights_v1.json"}`. `config.py` laadt bij het importeren in deze volgorde: omgevingsvariabele `FIVEAICHESS_MG_WEIGHTS`, dan `actief.json`, dan de beginwaarden. Het pad wordt gezocht vanaf de projectmap (`Path(__file__)`), niet vanaf de huidige map, zodat `fiveaichess.bat` en de tests hetzelfde vinden.
 3. **Vastzetten via een optie.** `train_middenspel.py --export --actief` schrijft ook `actief.json`; of een klein script `scripts/zet_actief.py v1`. Het bestand wordt nooit automatisch overschreven door een training.
 4. **Beginwaarden kunnen afdwingen.** `--mg-gewichten geen` (en `FIVEAICHESS_MG_WEIGHTS=geen`) betekent: v0, ook als er een `actief.json` is. Zonder dat kan je geen eerlijke vergelijking tegen de oude waarden meer spelen.
 5. **Zichtbaar welke gewichten actief zijn.** De UCI-regel `id name` krijgt de naam van het gewichtenbestand erbij (bijvoorbeeld `ChessAgent (mg_weights_v1)`), en `play_match.py` toont het zoals nu. Daarmee zie je in En Croissant welke versie draait.
@@ -998,19 +998,19 @@ Voor fase 2 (MLP en CNN) kan de wijzer later uitgebreid worden met sleutels zoal
 - De huidige gewichten voorspellen de Stockfish-score slecht: op alle rijen is de fout in winstkans groter dan bij "altijd 0"; op de gefilterde rijen iets kleiner.
 
 **Wat er gebouwd is**
-- `fiveaichess/training_data.py`:
+- `fiveaichess/trainingsdata/training_data.py`:
   - `reject_reason(row)`: `blendzone` (fase onder `EG_BLEND_FROM`, daar mengt `evaluate_game` het eindspel in), `opening` (fase 1,0 en de opstelling niet klaar: dezelfde voorwaarde als trigger E, zonder de torenverbinding; de Lichess-FEN's hebben geen zetnummer) en `niet_rustig` (schaak, of de speler aan zet kan een duurder of ongedekt stuk slaan, zoals `_tension`).
   - `group_positions`: pseudo-partijen. Stellingen die hooguit 4 velden verschillen (ongeveer twee zetten) komen in dezelfde groep (12 x 64 bits, union-find). Heeft numpy nodig.
   - `split_groups`: hele groepen in willekeurige volgorde (vaste seed) naar train, val en test, 80/10/10.
   - `near_share`: lekcontrole, het aandeel teststellingen met een trainstelling binnen 2 velden.
   - `prepare`: leest `middenspel_train.csv` en `middenspel_test.csv` samen, filtert, groepeert, splitst en schrijft één CSV met `tempo` (+1 wit aan zet, -1 zwart), `groep` en `deel`.
-- `scripts/bereid_training_voor.py`: de opdrachtregel; toont de tellingen per filter, per deel, de grootste groep en de lekcontrole.
+- `scripts/data/bereid_training_voor.py`: de opdrachtregel; toont de tellingen per filter, per deel, de grootste groep en de lekcontrole.
 
 Met `tempo` geldt: som van `MG_WEIGHTS` maal kenmerk, plus `MG_TEMPO` maal `tempo`, is de middenspel-evaluatie vanuit wit. Zo kan het lineaire model in ticket 13 ook het tempo leren.
 
 **Resultaat op de huidige 20 000 rijen.** Weg: blendzone 629, opening 8 389, niet rustig 3 557. Over: 7 425 (train 5 940, val 745, test 740). 2 357 groepen, grootste 167 stellingen (2,2 %). Teststellingen met een trainstelling binnen 2 velden: 0 % (was 68 %). Duur: ongeveer 10 seconden.
 
-**Tests** (`tests/test_training_data.py`, 9; totaal 317): de grens van de blendzone, opening weg maar een afgewerkte opstelling blijft, schaak en een winnende slag zijn niet rustig, gedekte slagen wel, stellingen één zet uit elkaar in dezelfde groep, de split houdt groepen heel en volgt 80/10/10 met een vaste seed, en een volledige run van `prepare` met de tellingen, `tempo` en de nareken-test tegen `evaluate_middlegame`.
+**Tests** (`tests/data/test_training_data.py`, 9; totaal 317): de grens van de blendzone, opening weg maar een afgewerkte opstelling blijft, schaak en een winnende slag zijn niet rustig, gedekte slagen wel, stellingen één zet uit elkaar in dezelfde groep, de split houdt groepen heel en volgt 80/10/10 met een vaste seed, en een volledige run van `prepare` met de tellingen, `tempo` en de nareken-test tegen `evaluate_middlegame`.
 
 **Niet gedaan of niet gecontroleerd**
 - Nog niet gedraaid op een grotere ruwe dataset. Na de filters blijft ongeveer 37 % over, dus voor ~20 000 rijen is ongeveer 60 000 ruwe middenspelrijen nodig (zie `Commands.md`).
@@ -1029,10 +1029,10 @@ Met `tempo` geldt: som van `MG_WEIGHTS` maal kenmerk, plus `MG_TEMPO` maal `temp
 - `fiveaichess/nn/data.py`: `MiddlegameDataset(pad, deel)` leest `middenspel_klaar.csv` (22 kenmerken + `tempo`, label `cp_wit`), zoals `HousesDataset`. `initial_weights()` geeft de gewichten die de bot nu gebruikt.
 - `fiveaichess/nn/models.py`: `LinearEvalModel`, dezelfde formule als `evaluate_middlegame` (`w · kenmerken`, vanuit wit). De kenmerken worden gedeeld door hun standaardafwijking, zonder bias (symmetrie). `freeze(namen)` houdt kenmerken vast. `save_weights_json` schrijft `mg_weights_v<n>.json` met het eerstvolgende vrije nummer en overschrijft nooit.
 - `fiveaichess/nn/learners.py`: `EvalRegressionLearner`, gebaseerd op `RegressionLearner`. Verlies: MSE tussen `sigmoid(eval / 400)` en `sigmoid(cp_wit / 400)` (winstkans). De leader wordt gekozen op het validatieverlies (in het lab op het trainverlies), met early stopping en een optioneel L2-anker naar de beginwaarden. `test` geeft verlies, RMSE in cp en correlatie.
-- `scripts/train_middenspel.py`: training met Adam zonder weight decay; toont eerst A0 (de huidige gewichten), dan het resultaat en per kenmerk oud, nieuw en verschil. `--finale-test` meet ook de testset, `--export` zet de gewichten vast in `data/gewichten/`.
-- `scripts/optimaliseer_middenspel.py`: grid search over learning rate, batchgrootte en anker; kiest op het validatieverlies en schrijft `reports/middenspel_hyperparameters_fase1.csv`.
+- `scripts/training/train_middenspel.py`: training met Adam zonder weight decay; toont eerst A0 (de huidige gewichten), dan het resultaat en per kenmerk oud, nieuw en verschil. `--finale-test` meet ook de testset, `--export` zet de gewichten vast in `fiveaichess/gewichten/`.
+- `scripts/training/optimaliseer_middenspel.py`: grid search over learning rate, batchgrootte en anker; kiest op het validatieverlies en schrijft `../reports/Hyperparameters/middenspel_hyperparameters_fase1.csv`.
 - `config.py`: `MG_WEIGHTS` is nu alleen-lezen (`MappingProxyType`). `load_mg_weights(pad)` zet `MG_WEIGHTS` en `MG_TEMPO` uit een JSON. De omgevingsvariabele `FIVEAICHESS_MG_WEIGHTS` laadt het bestand bij het importeren; zo krijgen ook de workers van `play_match.py` dezelfde gewichten. Zonder bestand gelden de beginwaarden (v0).
-- `scripts/play_match.py`: `--mg-gewichten <pad>`; de bestandsnaam komt in de uitvoer en in het label van `results.csv`.
+- `scripts/match/play_match.py`: `--mg-gewichten <pad>`; de bestandsnaam komt in de uitvoer en in het label van `results.csv`.
 
 **Twee keuzes die anders zijn dan het plan**
 - *Materiaal staat vast* (`--vast material`, standaard). Vrij geleerd zakte het gewicht van `material` naar 0,65: met kenmerken die het label maar deels verklaren, krimpt de beste voorspelling naar 0 (op A0: de beste schaalfactor is ongeveer 0,6 bij elke K). Een kleinere schaal zou de middenspel-evaluatie in cp anders maken dan de eindspel-evaluatie waarmee ze in `evaluate_game` geblend wordt, en dan de marges in pionnen (`SAFETY_MARGIN`, `EQUAL_TOLERANCE`). Met materiaal vast blijft een pion 100 cp.
@@ -1042,7 +1042,7 @@ Met `tempo` geldt: som van `MG_WEIGHTS` maal kenmerk, plus `MG_TEMPO` maal `temp
 - Validatie: verlies 0,01178 (A0) naar 0,01067 (-9 %), correlatie met `cp_wit` 0,512 naar 0,553, RMSE 199 naar 190 cp. Ongeveer 120 epochs tot early stopping.
 - Grootste verschuivingen: `tempo` 10 naar ~21, `bishop_pair` 30 naar ~45, `king_center` -50 naar ~-23, `bad_rook` -10 naar ~-30, `doubled` -12 naar ~-24, `mob_rook` 2 naar ~10, `isolated_queenside` -12 naar ~-2. Geen gewicht wisselt van teken.
 
-**Tests** (`tests/test_nn_middenspel.py` 7, overgeslagen zonder torch; 3 extra in `test_middlegame.py`, 1 in `test_match.py`): de dataset leest alleen zijn deel; het model start exact bij `evaluate_middlegame`; symmetrie; op data met een bekend verband leert het de gewichten (materiaal blijft vast); een sterk anker houdt ze bij de start; export overschrijft niet en de bot laadt het bestand; de bot importeert geen torch; `MG_WEIGHTS` is alleen-lezen; een fout bestand wordt geweigerd; een nieuw proces krijgt de gewichten via de omgevingsvariabele; `play_match.py` met `--mg-gewichten` en `--workers 2`, en de weigering van een onbestaand bestand.
+**Tests** (`tests/training/test_nn_middenspel.py` 7, overgeslagen zonder torch; 3 extra in `test_middlegame.py`, 1 in `test_match.py`): de dataset leest alleen zijn deel; het model start exact bij `evaluate_middlegame`; symmetrie; op data met een bekend verband leert het de gewichten (materiaal blijft vast); een sterk anker houdt ze bij de start; export overschrijft niet en de bot laadt het bestand; de bot importeert geen torch; `MG_WEIGHTS` is alleen-lezen; een fout bestand wordt geweigerd; een nieuw proces krijgt de gewichten via de omgevingsvariabele; `play_match.py` met `--mg-gewichten` en `--workers 2`, en de weigering van een onbestaand bestand.
 
 **Niet gedaan of niet gecontroleerd**
 - De gewichten zijn nog niet geëxporteerd en niet gemeten tegen Stockfish: dat is de volgende stap (zie `Commands.md`). Een lager validatieverlies bewijst nog niet dat de bot beter speelt.
@@ -1059,11 +1059,11 @@ Met `tempo` geldt: som van `MG_WEIGHTS` maal kenmerk, plus `MG_TEMPO` maal `temp
 
 **Wat er gebouwd is**
 - `fiveaichess/nn/models.py`: `ResidualEvalModel(scale, gewichten_cp, hidden=32)`: `eval = lineair(f) + (mlp(f) - mlp(-f)) / 2`, met `mlp = Linear(23, hidden) -> ReLU -> Linear(hidden, 1)`. De uitgangslaag start op nul, dus bij de start is het model exact fase 1; het verschil `g(f) - g(-f)` houdt de symmetrie (gespiegelde stelling geeft het tegengestelde). `load_weights_json(pad)` leest een `mg_weights_v<n>.json`; `save_correction(model, map, meta)` schrijft `mg_correctie_2a_v<n>.json` (gewone getallen, geen torch nodig om te lezen, + meta) met het eerstvolgende vrije nummer en overschrijft nooit.
-- `scripts/train_middenspel.py`: `--fase 2a` (AdamW, lr 1e-3, `--weight-decay` 1e-4, `--hidden` 32), `--lineair <pad>` (de vaste lineaire lijn; werkt ook in fase 1 als startpunt, in plaats van de gewichten die de bot nu gebruikt). In 2a is "A0" het model bij de start, dus fase 1 met die gewichten. Met `--export` komt het resultaat in `data/gewichten/mg_correctie_2a_v<n>.json`. `--actief` zet bij 2a de correctie in `actief.json` (zie ticket 14, deel 1).
-- Tests in `tests/test_nn_middenspel.py`: start gelijk aan het lineaire model, symmetrie met een niet-nul correctie, het leert een niet-lineaire term en de lineaire lijn blijft exact gelijk, export overschrijft nooit en laadt terug, het script loopt van begin tot eind met `--fase 2a` en weigert `--actief`.
+- `scripts/training/train_middenspel.py`: `--fase 2a` (AdamW, lr 1e-3, `--weight-decay` 1e-4, `--hidden` 32), `--lineair <pad>` (de vaste lineaire lijn; werkt ook in fase 1 als startpunt, in plaats van de gewichten die de bot nu gebruikt). In 2a is "A0" het model bij de start, dus fase 1 met die gewichten. Met `--export` komt het resultaat in `fiveaichess/gewichten/mg_correctie_2a_v<n>.json`. `--actief` zet bij 2a de correctie in `actief.json` (zie ticket 14, deel 1).
+- Tests in `tests/training/test_nn_middenspel.py`: start gelijk aan het lineaire model, symmetrie met een niet-nul correctie, het leert een niet-lineaire term en de lineaire lijn blijft exact gelijk, export overschrijft nooit en laadt terug, het script loopt van begin tot eind met `--fase 2a` en weigert `--actief`.
 
 **Wat nog niet gedaan of gecontroleerd is**
-- Deze code en tests zijn niet uitgevoerd (geen torch in mijn testomgeving; alleen de syntax is gecontroleerd). Draai eerst `python -m pytest -q tests\test_nn_middenspel.py`.
+- Deze code en tests zijn niet uitgevoerd (geen torch in mijn testomgeving; alleen de syntax is gecontroleerd). Draai eerst `python -m pytest -q tests\training\test_nn_middenspel.py`.
 - Niet getraind op de echte data, dus er zijn nog geen cijfers: de vergelijking fase 1 tegen 2a op de validatieset ontbreekt.
 - Het hyperparameterraster voor 2a (`lr`, `weight_decay`, `hidden`, uit het plan) is niet in `optimaliseer_middenspel.py` gezet; dat script doet alleen fase 1.
 - Fase 2b (CNN) is niet gebouwd. Het gebruik van de correctie in de bot staat bij ticket 14, deel 1 (hieronder).
@@ -1076,10 +1076,10 @@ Met `tempo` geldt: som van `MG_WEIGHTS` maal kenmerk, plus `MG_TEMPO` maal `temp
 - `fiveaichess/heuristics/middlegame.py`: `evaluate_middlegame` telt `_correction(...)` op als `config.MG_CORRECTION` gezet is. Dezelfde kenmerken als de lineaire som (één keer berekend), `x = (eigen - tegenstander, tempo = +1)`, en `(g(f) - g(-f)) / 2` zoals in `ResidualEvalModel`. De MLP is oneven, dus de waarde klopt voor wit en zwart aan zet. Zonder correctie verandert er niets. Gemeten: ongeveer 14 % extra tijd per evaluatie (500 naar 570 µs, hidden 32).
 - `fiveaichess/heuristics/config.py`: `load_mg_correction(pad)` (`"geen"` zet uit), `set_active_mg_correction(pad)`, `correction_file_to_load()`. `actief.json` krijgt een tweede sleutel: `{"mg": "mg_weights_v1.json", "correctie": "mg_correctie_2a_v1.json"}`.
 - De correctie is getraind op een bepaalde lineaire lijn. Daarom weigert de bot een correctie waarvan `lineair_cp` meer dan 0,01 afwijkt van de gebruikte gewichten (`ValueError` met de kenmerken), en weigert `set_active_mg_correction` dat al bij het zetten. Wie met eigen gewichten speelt (`--mg-gewichten` of de omgevingsvariabele), krijgt de correctie van `actief.json` niet. Nieuwe lineaire gewichten met `--actief` koppelen de oude correctie los.
-- `scripts/play_match.py`: `--mg-correctie PAD|geen` (omgevingsvariabele `FIVEAICHESS_MG_CORRECTIE` voor de workers); het logboek en `bot_mode` noemen het bestand.
-- `scripts/train_middenspel.py`: `--fase 2a --export --actief` zet de correctie actief (de gewichten uit `--lineair` moeten de actieve zijn).
+- `scripts/match/play_match.py`: `--mg-correctie PAD|geen` (omgevingsvariabele `FIVEAICHESS_MG_CORRECTIE` voor de workers); het logboek en `bot_mode` noemen het bestand.
+- `scripts/training/train_middenspel.py`: `--fase 2a --export --actief` zet de correctie actief (de gewichten uit `--lineair` moeten de actieve zijn).
 - `fiveaichess/engines/uci_engine.py`: `id name` noemt ook de correctie.
-- Tests in `tests/test_correctie_bot.py` (zonder torch): de bot geeft dezelfde waarde als het model uit de json, voor wit en zwart aan zet; een gespiegelde stelling geeft dezelfde waarde; weigeren bij andere lineaire gewichten; de wijzer.
+- Tests in `tests/modellen/test_correctie_bot.py` (zonder torch): de bot geeft dezelfde waarde als het model uit de json, voor wit en zwart aan zet; een gespiegelde stelling geeft dezelfde waarde; weigeren bij andere lineaire gewichten; de wijzer.
 
 **Nog niet.**
 - Niet gemeten tegen Stockfish. Zie `docs/Commands.md` voor de twee runs.
@@ -1090,11 +1090,11 @@ Met `tempo` geldt: som van `MG_WEIGHTS` maal kenmerk, plus `MG_TEMPO` maal `temp
 
 Plan: `claude/ticket_13_fase2b_plan.md` in het project. Wat er staat:
 
-**1. Eén JSON-formaat** (`fiveaichess/heuristics/gewichten_json.py`, geen torch). Bestanden `data/gewichten/mg_lineair_v<n>.json`, `mg_mlp_v<n>.json`, `mg_cnn_v<n>.json` met dezelfde sleutels: `formaat`, `model`, `versie`, `vorige`, `kenmerken`, `scale`, `gewichten` (de lineaire lijn in cp, ook bij mlp en cnn), `lagen` (naam, soort, in, uit, activatie, gewicht, bias; bij een convolutie ook kernel en padding), `uitvoer`, `hyperparameters`, `resultaat`, `meta`. Nooit overschreven. `actief.json` heeft de sleutels `lineair`, `mlp`, `cnn` (de oude `mg` en `correctie` worden nog gelezen). `config.py` weigert een mlp of cnn die op andere lineaire gewichten is getraind dan de actieve, en een mlp of cnn als lineair bestand. `scripts/zet_gewichten_om.py` zet de oude bestanden om (ze blijven staan) en past `actief.json` aan.
+**1. Eén JSON-formaat** (`fiveaichess/heuristics/gewichten_json.py`, geen torch). Bestanden `fiveaichess/gewichten/mg_lineair_v<n>.json`, `mg_mlp_v<n>.json`, `mg_cnn_v<n>.json` met dezelfde sleutels: `formaat`, `model`, `versie`, `vorige`, `kenmerken`, `scale`, `gewichten` (de lineaire lijn in cp, ook bij mlp en cnn), `lagen` (naam, soort, in, uit, activatie, gewicht, bias; bij een convolutie ook kernel en padding), `uitvoer`, `hyperparameters`, `resultaat`, `meta`. Nooit overschreven. `actief.json` heeft de sleutels `lineair`, `mlp`, `cnn` (de oude `mg` en `correctie` worden nog gelezen). `config.py` weigert een mlp of cnn die op andere lineaire gewichten is getraind dan de actieve, en een mlp of cnn als lineair bestand. `scripts/training/zet_gewichten_om.py` zet de oude bestanden om (ze blijven staan) en past `actief.json` aan.
 
-**2. Trainen** (`scripts/train_middenspel.py --model lineair|mlp|cnn`). Startpunt: bestaat er al een `mg_<model>_v<n>.json` met dezelfde vorm (en bij mlp en cnn dezelfde lineaire lijn), dan gaat de run verder met de hoogste versie; anders start het lineaire model op de config (v0) en een mlp of cnn met correctie 0. `--opnieuw` start altijd vanaf de config. Uitvoer: vorige tegen nieuw (verlies, RMSE, correlatie, en bij het cnn de afwijking van de diepte), per kenmerk oud/nieuw/verschil, per laag de norm voor en na en de verandering, en één regel per run in `reports/middenspel_modellen.csv`. Alleen met `--export` bewaard; zonder export begint de volgende run weer bij hetzelfde punt.
+**2. Trainen** (`scripts/training/train_middenspel.py --model lineair|mlp|cnn`). Startpunt: bestaat er al een `mg_<model>_v<n>.json` met dezelfde vorm (en bij mlp en cnn dezelfde lineaire lijn), dan gaat de run verder met de hoogste versie; anders start het lineaire model op de config (v0) en een mlp of cnn met correctie 0. `--opnieuw` start altijd vanaf de config. Uitvoer: vorige tegen nieuw (verlies, RMSE, correlatie, en bij het cnn de afwijking van de diepte), per kenmerk oud/nieuw/verschil, per laag de norm voor en na en de verandering, en één regel per run in `../reports/Hyperparameters/middenspel_modellen.csv`. Alleen met `--export` bewaard; zonder export begint de volgende run weer bij hetzelfde punt.
 
-**3. Diepte-label.** Gekozen: de kolom `diepte` uit `middenspel_klaar.csv` zelf, begrensd op 50 (cp is `cp_wit`). Beperking: dat is de diepte waarop Stockfish de stelling destijds beoordeelde, niet de diepte waarop zijn oordeel tot rust komt; het cnn leert dus mede hoe de data verzameld is. Alternatief, niet gebruikt omdat het voor 23 000 stellingen ongeveer 54 uur Stockfish kost: `scripts/label_diepte.py` (de stabiliteitsdiepte, nooit dieper dan 50, hervatbaar, uitvoer `data/dataset/middenspel_diepte.csv`). Wie dat bestand wil gebruiken, geeft het aan `MiddlegameBoardDataset(..., depth_path=...)`; het trainscript heeft daar nog geen optie voor.
+**3. Diepte-label.** Gekozen: de kolom `diepte` uit `middenspel_klaar.csv` zelf, begrensd op 50 (cp is `cp_wit`). Beperking: dat is de diepte waarop Stockfish de stelling destijds beoordeelde, niet de diepte waarop zijn oordeel tot rust komt; het cnn leert dus mede hoe de data verzameld is. Alternatief, niet gebruikt omdat het voor 23 000 stellingen ongeveer 54 uur Stockfish kost: `scripts/data/label_diepte.py` (de stabiliteitsdiepte, nooit dieper dan 50, hervatbaar, uitvoer `data/dataset/middenspel_diepte.csv`). Wie dat bestand wil gebruiken, geeft het aan `MiddlegameBoardDataset(..., depth_path=...)`; het trainscript heeft daar nog geen optie voor.
 
 **4. Modellen in de stijl van het labo** (`fiveaichess/nn/models.py`): `LinearEvalModel` (`linear_layer`), `MlpEvalModel` (`layer1`, `activation`, `layer2`; was `ResidualEvalModel`) en `CnnEvalModel` (`conv1` tot `conv4` met BatchNorm, `flatten`, `layer1`, `layer_cp`, `layer_diepte`). Het cnn heeft twee uitvoeren: cp (oneven bij spiegelen) en diepte (even, `50 * sigmoid`, dus altijd 0 tot 50). Het verlies is de MSE in winstkans plus `--depth-lambda` keer een SmoothL1 op de diepte; stellingen zonder label tellen alleen voor de cp.
 
@@ -1103,7 +1103,7 @@ Plan: `claude/ticket_13_fase2b_plan.md` in het project. Wat er staat:
 **6. Tijdsbeheer met de diepteschatting.** Eén keer per zet schat het cnn de diepte `d` van de wortelstelling: `complexiteit = d / mediaan`, begrensd op `COMPLEXITY_MIN` 0,5 en `COMPLEXITY_MAX` 2,0, vloeiend uitgefaseerd naar het eindspel (daarop is het niet getraind). Het budget uit de klok wordt daarmee vermenigvuldigd en blijft begrensd op 0,9 keer de resterende tijd; een vaste zettijd (`movetime`) blijft ongewijzigd. De zoekdiepte van de bot blijft hoogstens 30. Zonder numpy of zonder cnn speelt de bot gewoon, met factor 1.
 
 **Niet gedaan, of nog niet gemeten.**
-- De torch-tests (`tests/test_nn_middenspel.py`), het labelen en de trainingen zijn niet gedraaid: in mijn omgeving past torch niet. De nieuwe tests die geen torch nodig hebben (`test_gewichten_json`, `test_label_diepte`, `test_netwerk_bot`) en alle bestaande slagen.
+- De torch-tests (`tests/training/test_nn_middenspel.py`), het labelen en de trainingen zijn niet gedraaid: in mijn omgeving past torch niet. De nieuwe tests die geen torch nodig hebben (`test_gewichten_json`, `test_label_diepte`, `test_netwerk_bot`) en alle bestaande slagen.
 - De grenzen 0,5 en 2,0 en de vraag of een cnn-diepte de bot sterker maakt zijn niet gekalibreerd: dat vraagt een `play_match` met en zonder `--mg-cnn`.
 - Het cnn schat de stabiliteitsdiepte van Stockfish (rond 20 tot 30), niet de diepte die de bot zelf haalt (2 tot 3). Alleen de verhouding tot de mediaan wordt gebruikt.
 - Alleen voor het middenspel; opening en eindspel niet.
@@ -1122,7 +1122,7 @@ Plan: `claude/ticket_13_fase2b_plan.md` in het project. Wat er staat:
 
 **Waarom.** De mobiliteit en de koningsaanval kosten het meeste rekentijd per blad. Spec 10 laat de NNUE dat deel leren, zodat de heuristiek klein en snel blijft. De cache haalt de pionstructuur, die in de zoekboom zelden verandert, uit de herhaalde berekening. Gemeten in een Linux-VM over 1 000 willekeurige middenspelstellingen (beide kleuren): `features` 595 µs, `cheap_features` 143 µs, `evaluate_game` 167 µs. Dat is geen meting op de eigen pc en niet de acceptatiemeting van stap 5.
 
-**Tests.** `tests/test_cheap_features.py`: dezelfde waarden als de oude functies voor 20 vaste stellingen (referentie in `tests/cheap_features_referentie.json`, vastgelegd vóór de opsplitsing), cache gelijk aan zonder cache (ook na het leegmaken) en een oneven kenmerkverschil bij spiegelen. Aangepast omdat de evaluatie nu met 15 kenmerken rekent: `test_middlegame.py` (koningsveiligheid), `test_dataset.py` en `test_training_data.py` (de reproductie van de evaluatie) en `test_netwerk_bot.py` (de lijn onder het cnn).
+**Tests.** `tests/heuristieken/test_cheap_features.py`: dezelfde waarden als de oude functies voor 20 vaste stellingen (referentie in `tests/heuristieken/cheap_features_referentie.json`, vastgelegd vóór de opsplitsing), cache gelijk aan zonder cache (ook na het leegmaken) en een oneven kenmerkverschil bij spiegelen. Aangepast omdat de evaluatie nu met 15 kenmerken rekent: `test_middlegame.py` (koningsveiligheid), `test_dataset.py` en `test_training_data.py` (de reproductie van de evaluatie) en `test_netwerk_bot.py` (de lijn onder het cnn).
 
 **Nog niet gedaan.** In het eindspel blijft de term `mobility` voorlopig (via `_mobility_features`): `EG_KEYS` naar 9 kenmerken brengen raakt `dataset.py` en de eindspeltests, dat gebeurt samen met stap 2. Geen match tegen Stockfish gespeeld; de bot speelt nu met de kleinere heuristiek en de oude gewichten, zoals de spec voorschrijft.
 
@@ -1130,7 +1130,7 @@ Plan: `claude/ticket_13_fase2b_plan.md` in het project. Wat er staat:
 
 ## Spec 10, stap 2: data voor de NNUE (`nnue_klaar.csv`)
 
-**Wat.** `scripts/bereid_nnue_voor.py` (logica in `training_data.prepare_nnue`) maakt `data/dataset/nnue_klaar.csv` uit de vier CSV's in `data/dataset_raw_2m`:
+**Wat.** `scripts/data/bereid_nnue_voor.py` (logica in `training_data.prepare_nnue`) maakt `data/dataset/nnue_klaar.csv` uit de vier CSV's in `data/dataset_raw_2m`:
 1. Alle vier de bestanden samen; de oude train/test-splitsing wordt niet gebruikt.
 2. Per rij opnieuw uit de FEN (`nnue_record`), vanuit de speler aan zet: de 15 middenspelkenmerken (`cheap_features`, kolommen `mg_*`) en de 9 eindspelkenmerken (`_terms`, kolommen `eg_*`) als mijn − zijn, plus `mg_tempo` = `eg_tempo` = 1, `koningsschaal`, `p`, `schaal`, `mopup` (als verschil) en `onvoldoende`. Het label `cp_zet` is `cp_wit` met het teken van de speler aan zet.
 3. Weg: schaak of een winnende slag (`niet_rustig`, dezelfde regel als in 12b) en stellingen waarin één kant alleen een koning heeft (`kale_koning`). Er wordt niet gefilterd op opening of overgangszone.
@@ -1143,12 +1143,12 @@ Daarnaast: `EG_KEYS` heeft nu 9 kenmerken. De term `mobility` en `EG_MOBILITY_FA
 
 **Waarom.** De NNUE moet in elke fase leren, dus elke rij krijgt de kenmerken van beide fases. Door de bot en het script dezelfde functies te laten gebruiken, lopen training en spel niet uit elkaar. De test `test_columns_reproduce_the_heuristic` bewaakt dat: met de koppen op nul geeft de formule uit de spec op elke rij exact `evaluate_game`.
 
-**Tests.** `tests/test_nnue_data.py`: geen schaak of winnende slag in de uitvoer, geen groep in twee delen, minstens 30 % eindspel in train, de kolommen reproduceren de heuristiek en het label staat vanuit de speler aan zet. De test van `EG_MOBILITY_FACTOR` in `test_endgame.py` is weg.
+**Tests.** `tests/data/test_nnue_data.py`: geen schaak of winnende slag in de uitvoer, geen groep in twee delen, minstens 30 % eindspel in train, de kolommen reproduceren de heuristiek en het label staat vanuit de speler aan zet. De test van `EG_MOBILITY_FACTOR` in `test_endgame.py` is weg.
 
 **Proefrun** op de eerste 5 000 rijen van elk bestand (20 000 rijen, Linux-VM): 5 266 weg als niet rustig, 493 met een kale koning, 14 241 over. Per deel 11 394 / 1 428 / 1 419, 45,9 % eindspel in train (herhalen was niet nodig), 12 s. Lineair doorgerekend is dat ongeveer een halfuur voor de volle 2,8 miljoen rijen. Let op: de grootste groep had 19 % van de rijen en bestond uit stellingen dicht bij de opening (mediaan 31 stukken). Zonder openingsfilter kleven die via kleine verschillen aan elkaar en komen ze allemaal in één deel terecht.
 
 **Nog niet gedaan.** `nnue_klaar.csv` is niet gemaakt op de volle dataset; dat draai je zelf:
-`python scripts\bereid_nnue_voor.py --in data\dataset_raw_2m --uit data\dataset\nnue_klaar.csv`
+`python scripts\data\bereid_nnue_voor.py --in data\dataset_raw_2m --uit data\dataset\nnue_klaar.csv`
 
 
 **Correctie na de eerste volle run (reuzengroep).** Met `--max-verschil 4` kwamen 1,18 miljoen van de 2 miljoen unieke stellingen in één groep: openingsstellingen (28 tot 32 stukken) en kleine eindspelen (4 tot 8 stukken) ketenen via stille zetten (elk 2 velden verschil) aan elkaar. Die groep viel helemaal in train, en val bleef leeg. Een kleinere drempel helpt niet (gemeten: 18 % bij 2, 23 % bij 3). Gekozen oplossing: een groep met meer dan `NNUE_MAX_GROUP` (1 %) van de rijen wordt per stelling gesplitst (dezelfde FEN blijft samen), de rest blijft per pseudo-partij. Op de echte data: 57 % van de rijen per stelling gesplitst, daarna 1 594 840 / 199 355 / 199 355. Prijs: in de opening en de kleine eindspelen kan val een stelling hebben die één zet van een trainstelling ligt, dus de val-score is daar iets te optimistisch. Nieuw is ook een controle: blijft train, val of test leeg, dan stopt het script met een foutmelding in plaats van een slecht bestand te schrijven.
@@ -1160,16 +1160,16 @@ Daarnaast: `EG_KEYS` heeft nu 9 kenmerken. De term `mobility` en `EG_MOBILITY_FA
 **Wat.**
 - `NnueModel` (`fiveaichess/nn/models.py`) met `linear_mg` (15 kenmerken + tempo) en `linear_eg` (9 + tempo), zonder bias. Voorspelling: (1 − p) · lin_mg + p · ((lin_eg + mopup) · schaal), met EG = 0 bij onvoldoende materiaal. De kenmerken worden gedeeld door hun standaardafwijking, zoals in `LinearEvalModel`. `freeze_linear()` zet beide lagen vast. In stap 4 komen de NNUE-lagen in dezelfde klasse.
 - `NnueDataset` (`fiveaichess/nn/data.py`) leest `nnue_klaar.csv` per deel: `data` = (mg, eg, extra = p, schaal, mopup, onvoldoende), `targets` = cp_zet. De koningsschaal wordt bij het laden in de koningskolommen verrekend, zoals in `_weighted`. Getallen komen in `array('f')` (4 bytes per getal), zodat 2,8 miljoen rijen in het geheugen passen.
-- `scripts/train_nnue.py --stap lineair`: start op de gewichten die de bot nu gebruikt (`MG_WEIGHTS`/`MG_TEMPO` uit `actief.json`, dus `mg_lineair_v2`, en de handmatige `EG_*`), Adam met lr 1e-2, batch 4096, geen weight decay, early stopping (geduld 5, maximaal 100 epochs). Het toont het val-verlies, de RMSE en de correlatie van vorige (= het startmodel) tegen nieuw, en de gewichten per kenmerk. Daarna bevroren en bewaard in `checkpoints/nnue/NnueModel_lineair`: het startpunt van `--stap nnue`.
+- `scripts/training/train_nnue.py --stap lineair`: start op de gewichten die de bot nu gebruikt (`MG_WEIGHTS`/`MG_TEMPO` uit `actief.json`, dus `mg_lineair_v2`, en de handmatige `EG_*`), Adam met lr 1e-2, batch 4096, geen weight decay, early stopping (geduld 5, maximaal 100 epochs). Het toont het val-verlies, de RMSE en de correlatie van vorige (= het startmodel) tegen nieuw, en de gewichten per kenmerk. Daarna bevroren en bewaard in `checkpoints/nnue/NnueModel_lineair`: het startpunt van `--stap nnue`.
 - `EvalRegressionLearner` kon al met meerdere invoeren werken (tuple), dus daar is niets aan veranderd.
 
 **Waarom.** De spec traint in twee vaste stappen. Eerst wordt de heuristiek zelf bijgesteld en vastgezet. Daarna leert de NNUE alleen wat die heuristiek mist. Zo blijft de heuristiek een stevige basis die het netwerk niet kan wegduwen.
 
-**Tests.** `tests/test_nnue_model.py`: het model bij de start geeft exact `evaluate_game` (ook in de mengzone), onvoldoende materiaal geeft EG = 0, na `freeze_linear()` verandert een trainstap niets, de dataset leest alleen zijn deel, en het script draait en bewaart het bevroren model. Hersteld: `test_nn_middenspel.py::test_linear_model_starts_at_the_current_evaluation`. Die test vergeleek het oude model met 23 kenmerken met `evaluate_middlegame`, dat sinds stap 1 met 15 kenmerken rekent; hij vergelijkt nu met de volle lijn.
+**Tests.** `tests/training/test_nnue_model.py`: het model bij de start geeft exact `evaluate_game` (ook in de mengzone), onvoldoende materiaal geeft EG = 0, na `freeze_linear()` verandert een trainstap niets, de dataset leest alleen zijn deel, en het script draait en bewaart het bevroren model. Hersteld: `test_nn_middenspel.py::test_linear_model_starts_at_the_current_evaluation`. Die test vergeleek het oude model met 23 kenmerken met `evaluate_middlegame`, dat sinds stap 1 met 15 kenmerken rekent; hij vergelijkt nu met de volle lijn.
 
 **Proefrun** op 46 720 stellingen (een deel van de echte testbestanden van `dataset_raw_2m`, 37 376 train): val-verlies 0,01362 → 0,01321 (−3,0 %), RMSE 231 → 229 cp, correlatie 0,612 → 0,622. Opvallend: `mg_chain` wisselt van teken, `mg_king_center` wordt veel strenger (−22 → −48) en `eg_rook_behind` en `eg_rook_seventh` zakken sterk. Op zo weinig data stopte de training niet vroeg (100 epochs): dat is geen eindresultaat.
 
-**Nog niet gedaan.** De run op de volle `nnue_klaar.csv`: `python scripts\train_nnue.py --stap lineair`. Er is geen logboek-csv zoals bij `train_middenspel.py`, en de dataset wordt niet gecachet (elke run leest de csv opnieuw).
+**Nog niet gedaan.** De run op de volle `nnue_klaar.csv`: `python scripts\training\train_nnue.py --stap lineair`. Er is geen logboek-csv zoals bij `train_middenspel.py`, en de dataset wordt niet gecachet (elke run leest de csv opnieuw).
 
 **Volle run `--stap lineair`** (1 668 100 train, 199 355 val, 44 epochs van 2 s op de GPU): val-verlies 0,01274 → 0,01173 (−7,9 %), RMSE 219 → 213 cp, correlatie 0,563 → 0,595. Opvallend: `mg_material` 1,00 → 0,54 en `eg_material` 1,00 → 1,16 (een middenspelpion is nu ongeveer 54 cp, een eindspelpion ongeveer 116 cp), `eg_rook_behind` wisselt van teken, `eg_king_near_passed` zakt bijna naar 0. Bewuste keuze: niets vastzetten, de gewichten blijven zoals getraind.
 
@@ -1181,14 +1181,14 @@ Daarnaast: `EG_KEYS` heeft nu 9 kenmerken. De term `mobility` en `EG_MOBILITY_FA
 - `fiveaichess/heuristics/nnue.py`: `indices(board)` geeft de actieve inputs voor de speler aan zet en voor de andere kant. Training en bot (stap 5) gebruiken dezelfde functie. Interpretatie van de spec: elke kant ziet zichzelf als wit. Wit gebruikt de echte velden, zwart het verticaal gespiegelde bord (veld ^ 56), en "tegenstander" is altijd ten opzichte van die kant. Alleen zo klopt de spiegeltest uit de spec (wit aan zet = zwart aan zet in de gespiegelde stelling).
 - `NnueModel` heeft er de NNUE bij: `layer_acc` (`EmbeddingBag(769, 64, mode='sum', padding_idx=768)` + `bias_acc`, rij 768 is opvulling tot 32 inputs), samenvoegen tot 128 met clipped ReLU, `layer2` (128 → 32, clipped ReLU) en de koppen `layer_mg` en `layer_eg` (32 → 1, op nul bij de start). `layer_acc` start zoals torch een `Linear(768, 64)` start: een Embedding zou op N(0, 1) starten en dan zit bijna alles meteen tegen de clip. De koppen rekenen met `HEAD_SCALE` = 100 cp per eenheid, zodat Adam met lr 1e-3 snel genoeg tot honderden cp komt; de export verrekent die factor in de gewichten, dus het bestand volgt de formule van de spec. `nnue = False` (stap 1) slaat de koppen over, `freeze()` zet alles vast en zet `eval()`.
 - `NnueDataset` geeft nu ook `zet` en `ander` (int16, 32 per stelling) en bewaart alles na de eerste keer in `nnue_klaar.<deel>.pt` naast de csv. Volgende runs laden meteen.
-- `train_nnue.py --stap nnue`: laadt de bevroren lijnen uit `checkpoints/nnue/NnueModel_lineair`, Adam lr 1e-3, batch 4096, early stopping (geduld 5, maximaal 60), seed 1, daarna `freeze()`. `--export` schrijft `data/gewichten/nnue_v<n>.json` (formaat 2, `"model": "nnue"`, `layer_acc` als 768 rijen van 64). `--finale-test` meet de testset. `gewichten_json.py` kent het model `nnue` (bestandsnaam `nnue_v<n>.json`, eigen lijst verplichte sleutels).
+- `train_nnue.py --stap nnue`: laadt de bevroren lijnen uit `checkpoints/nnue/NnueModel_lineair`, Adam lr 1e-3, batch 4096, early stopping (geduld 5, maximaal 60), seed 1, daarna `freeze()`. `--export` schrijft `fiveaichess/gewichten/nnue_v<n>.json` (formaat 2, `"model": "nnue"`, `layer_acc` als 768 rijen van 64). `--finale-test` meet de testset. `gewichten_json.py` kent het model `nnue` (bestandsnaam `nnue_v<n>.json`, eigen lijst verplichte sleutels).
 - Vergelijking met `mg_lineair_v2`, `mg_mlp_v1` en `mg_cnn_v2` op de val-stellingen met p = 0 (het terrein van die middenspelmodellen), telkens zonder de stellingen die dat oude model zelf in train of val had. Reden: 53 % van de val-stellingen met p = 0 zit in `middenspel_klaar_2m.csv`, de trainset van `mg_cnn_v2`. Zonder die uitsluiting wint het oude model op stellingen die het al gezien heeft. Het script toont per oud model oud tegenover nieuw op dezelfde stellingen en of het kwaliteitscriterium gehaald is.
 
-**Tests** (`tests/test_nnue_model.py`): 32 inputs per kant in de beginstelling, spiegeltest, rokade, en passant en promotie, EmbeddingBag = dichte matrixvermenigvuldiging (1e-6), met de koppen op nul exact de heuristiek (ook met de NNUE aan), na `freeze_linear()` en `freeze()` verandert een trainstap niets wat vast moet zijn, een gespiegelde stelling geeft dezelfde koppen, de cache, en het script door beide stappen met export. De geëxporteerde JSON, met numpy uitgerekend zoals de bot het zal doen, geeft dezelfde koppen als torch (tot 1e-3).
+**Tests** (`tests/training/test_nnue_model.py`): 32 inputs per kant in de beginstelling, spiegeltest, rokade, en passant en promotie, EmbeddingBag = dichte matrixvermenigvuldiging (1e-6), met de koppen op nul exact de heuristiek (ook met de NNUE aan), na `freeze_linear()` en `freeze()` verandert een trainstap niets wat vast moet zijn, een gespiegelde stelling geeft dezelfde koppen, de cache, en het script door beide stappen met export. De geëxporteerde JSON, met numpy uitgerekend zoals de bot het zal doen, geeft dezelfde koppen als torch (tot 1e-3).
 
 **Proefrun** op 46 720 stellingen (37 376 train): val-verlies 0,01321 → 0,01168 (−11,6 %), correlatie 0,622 → 0,672; op train −36 %, dus op zo weinig data overfit de NNUE duidelijk. Dat zegt nog niets over de volle run.
 
-**Nog niet gedaan.** `python scripts\train_nnue.py --stap nnue --export` op de volle data, en daarna één keer `--finale-test`.
+**Nog niet gedaan.** `python scripts\training\train_nnue.py --stap nnue --export` op de volle data, en daarna één keer `--finale-test`.
 
 **Volle run `--stap nnue --export --finale-test`** (17 epochs van ongeveer 4 s, leader bij epoch 12): val-verlies 0,01173 → 0,00809 (−31 %), RMSE 213 → 180 cp, correlatie 0,595 → 0,734; test 0,737; train 0,806. Vastgezet in `nnue_v1.json`. Vergelijking op de val-stellingen met p = 0: duidelijk beter dan `mg_lineair_v2` en `mg_mlp_v1` (verlies 0,00519 tegen 0,00751 en 0,00666 op 137 194 stellingen), gelijk aan `mg_cnn_v2` op de 56 007 stellingen die die nooit zag (0,00274 tegen 0,00273). Het criterium eist strikt "lager", dus NIET gehaald.
 
@@ -1208,16 +1208,16 @@ Daarnaast: `EG_KEYS` heeft nu 9 kenmerken. De term `mobility` en `EG_MOBILITY_FA
 - `config.py`: `load_nnue(path)` controleert dat de kenmerknamen exact die van de spec zijn, zet `MG_NNUE`, de 15 middenspelgewichten + `MG_TEMPO` en `EG_WEIGHTS` + `EG_TEMPO` uit het bestand. Bron: `FIVEAICHESS_NNUE` (`geen` = uit), anders de sleutel `nnue` in `actief.json` (niet bij eigen `FIVEAICHESS_MG_WEIGHTS`). Zonder numpy of zonder bestand: een waarschuwing en spelen met de heuristiek alleen. `actief.json` mag nu ook `{"nnue": ..., "cnn": ...}` zonder `lineair` zijn. Het cnn wordt alleen nog op de lineaire lijn gecontroleerd als het ook als evaluatie dient (`FIVEAICHESS_MG_CNN_EVAL`); voor de diepteschatting maakt die lijn niet uit.
 - `_safe_moves` rekent met `self.utility` (de volledige evaluatie) in plaats van `MaterialUtility`. `SAFETY_MARGIN` blijft in pionnen en is te kalibreren via `FIVEAICHESS_SAFETY_MARGIN` of `play_match.py --safety-margin`.
 - `play_match.py`: `--nnue PAD|geen`, `--safety-margin`, `--mg-volledig`. `--mg-volledig` (`FIVEAICHESS_MG_VOLLEDIG=1`) zet het middenspel met alle 23 kenmerken terug: de basislijn "huidige bot met pion-cache" uit de spec. Beperking: het eindspel van die basislijn heeft de mobiliteitsterm niet meer (weg sinds stap 2) en `_safe_moves` gebruikt ook daar de volledige evaluatie; voor een exacte bot van vóór spec 10 gebruik je een `git worktree` van een oudere commit.
-- `scripts/meet_snelheid.py --nnue PAD|geen [--oud]`: `evaluate_game` over 1 000 middenspelstellingen (lege en warme pion-cache) en knopen per seconde bij iterative deepening tot diepte 4 op 8 vaste stellingen.
+- `scripts/benchmark/meet_snelheid.py --nnue PAD|geen [--oud]`: `evaluate_game` over 1 000 middenspelstellingen (lege en warme pion-cache) en knopen per seconde bij iterative deepening tot diepte 4 op 8 vaste stellingen.
 - `actief.json` is niet aangepast: volgens de spec pas als alle vijf criteria gehaald zijn.
 
-**Tests** (`tests/test_nnue_bot.py`): numpy = torch voor de koppen (50 stellingen, beide kleuren, tot 1e-4), naamcontrole bij het laden, `evaluate_game` gelijk bij spiegelen, de koppen tellen echt mee, onvoldoende materiaal 0, ongelijke lopers × 0,3, K+D tegen K drijft de koning naar de rand, `_safe_moves` gebruikt de volledige evaluatie en houdt in de 5 openingsprofielen de profielzet (met het echte `nnue_v2.json` als het er is), zonder bestand of zonder numpy speelt de bot verder met een waarschuwing. `test_netwerk_bot.py`: het cnn met een andere lijn wordt alleen nog geweigerd als evaluatie.
+**Tests** (`tests/modellen/test_nnue_bot.py`): numpy = torch voor de koppen (50 stellingen, beide kleuren, tot 1e-4), naamcontrole bij het laden, `evaluate_game` gelijk bij spiegelen, de koppen tellen echt mee, onvoldoende materiaal 0, ongelijke lopers × 0,3, K+D tegen K drijft de koning naar de rand, `_safe_moves` gebruikt de volledige evaluatie en houdt in de 5 openingsprofielen de profielzet (met het echte `nnue_v2.json` als het er is), zonder bestand of zonder numpy speelt de bot verder met een waarschuwing. `test_netwerk_bot.py`: het cnn met een andere lijn wordt alleen nog geweigerd als evaluatie.
 
 **Snelheid** (cloud-omgeving, 500 stellingen, warme pion-cache): vóór spec 10 (`--nnue geen --oud`) 94 µs en 9 902 knopen/s; stap 1 zonder NNUE 47 µs en 14 508 knopen/s; met `nnue_v2` 89 µs en 10 707 knopen/s. Met een lege cache liggen alle evaluaties hoger (130 tot 195 µs). Op de eigen pc nog te meten.
 
 **Nog te doen (zelf).** Snelheid meten op de eigen pc, `SAFETY_MARGIN` kalibreren, 200 partijen per niveau (Skill 1 en 3), nieuw tegen de basislijn. Haalt het model alle vijf criteria: `actief.json` = `{"nnue": "nnue_v2.json", "cnn": "mg_cnn_v2.json"}` en het opruimen uit de sectie "Wat verwijderd wordt" van de spec.
 
-**Meting criterium 5 (200 partijen per niveau, deels tegelijk gedraaid):** basislijn Skill 1 0,37 (0,31 – 0,43), Skill 3 0,11; `nnue_v2` Skill 1 0,17 (0,12 – 0,23), Skill 3 0,05. Niet gehaald: `nnue_v2` speelt duidelijk slechter. Diagnose (`scripts/toon_stukwaarden.py`, wit mist één stuk in de beginstelling): basislijn pion 61, paard 284, loper 336, toren 392, dame 838 cp; `nnue_v2` pion 62, paard 174, loper 229, toren 248, dame 592 cp. Een paard is voor de NNUE-bot 2,8 pionnen in plaats van 4,7, dus hij ruilt stukken te makkelijk weg. Oorzaak: het verlies op de winstkans (K = 400) en de labels afgekapt op ±1000 drukken grote voordelen samen; `mg_material` zakte naar 0,54 en de koppen corrigeren dat niet. Snelheid op de eigen pc: evaluatie 217 → 178 µs (drempel 120 niet gehaald), zoeker 3 189 → 4 173 knopen/s.
+**Meting criterium 5 (200 partijen per niveau, deels tegelijk gedraaid):** basislijn Skill 1 0,37 (0,31 – 0,43), Skill 3 0,11; `nnue_v2` Skill 1 0,17 (0,12 – 0,23), Skill 3 0,05. Niet gehaald: `nnue_v2` speelt duidelijk slechter. Diagnose (`scripts/inspectie/toon_stukwaarden.py`, wit mist één stuk in de beginstelling): basislijn pion 61, paard 284, loper 336, toren 392, dame 838 cp; `nnue_v2` pion 62, paard 174, loper 229, toren 248, dame 592 cp. Een paard is voor de NNUE-bot 2,8 pionnen in plaats van 4,7, dus hij ruilt stukken te makkelijk weg. Oorzaak: het verlies op de winstkans (K = 400) en de labels afgekapt op ±1000 drukken grote voordelen samen; `mg_material` zakte naar 0,54 en de koppen corrigeren dat niet. Snelheid op de eigen pc: evaluatie 217 → 178 µs (drempel 120 niet gehaald), zoeker 3 189 → 4 173 knopen/s.
 
 **Volgende poging:** `train_nnue.py --stap lineair --vast material` houdt `material` in beide lijnen op de beginwaarde (1,0), zoals `--vast material` in `train_middenspel.py`; daarna opnieuw `--stap nnue` en een controle van de stukwaarden voor de partijen.
 
@@ -1252,7 +1252,7 @@ Daarnaast: `EG_KEYS` heeft nu 9 kenmerken. De term `mobility` en `EG_MOBILITY_FA
 | 4 | `data_exporteer.py` | `kenmerken` | `training\<set>\<versie>\{train,val,test}\*.npy` + `meta.json` |
 
 **Ontwerp.**
-- Code in `fiveaichess/pipeline.py`; `voortgang.py` (balk + `pipeline_log.csv`), `data_io.py` (`lees_tabel` voor csv, parquet of map).
+- Code in `fiveaichess/trainingsdata/pipeline.py`; `voortgang.py` (balk + `pipeline_log.csv`), `data_io.py` (`lees_tabel` voor csv, parquet of map).
 - Stap 1: DuckDB, geen Python per rij. De bucket is `md5_number_lower(sleutel) % 64`, de sleutel is de FEN zonder zetnummers. Een nieuw bronbestand voegt alleen stellingen toe die er nog niet in zitten (anti-join op de 64-bit hash). *Shortcut:* een diepere evaluatie van een stelling die al bestaat vervangt de oude niet.
 - Stap 2: één shard per worker, dus de belasting is altijd gelijk verdeeld. Het uitvoerbestand wordt pas na het schrijven op zijn plaats gezet; bestaat het, dan is de shard klaar. De kenmerken komen uit `nnue_record` (dezelfde functie als de bot en `prepare_nnue`); filters: ongeldig, onbruikbaar, niet rustig, kale koning. `fase`, `opening_bezig` en `p` worden bewaard zodat stap 4 kan filteren.
 - Split (a): `deel` volgt uit een hash van de pionnenstructuur en de materiaalsignatuur, per rij en zonder globale toestand: nieuwe data verandert geen bestaande rij. Met hooguit 2 pionnen van hun beginveld (`MAX_VERPLAATST`) is de sleutel de stelling zelf, anders vormt de opening één reuzengroep.
@@ -1262,6 +1262,6 @@ Daarnaast: `EG_KEYS` heeft nu 9 kenmerken. De term `mobility` en `EG_MOBILITY_FA
 
 **Afwijkingen van de spec.** (1) Het gewicht werkt via herhalen in `Batches`, niet via het verlies: dan hoeven learner en `test` niet te veranderen. De getoonde trainverlies wordt daardoor over `len(dataset)` gedeeld terwijl er iets meer rijen zijn gezien (alleen een schaal). (2) Een worker verwerkt een hele shard in plaats van blokken van 50 000 rijen; de balk springt dus per shard. (3) Stap 1 telt bestanden in plaats van rijen, omdat het aantal rijen van een `hf://`-bron niet gratis te weten is.
 
-**Tests.** `tests/test_datapipeline.py` (14): filters en diepste per stelling, hervatten, alleen nieuwe stellingen, bucket per sleutel, kenmerken en indices gelijk aan `nnue_record` en `indices`, tellers sluiten, hervatten na een onderbreking, splitsleutel en 80/10/10, opzettelijk lek wordt gevonden, vormen en types in de memmap, eindspelaandeel 30 % (± 1 %), `--filter` en afkappen, csv-omzetting gelijk aan `NnueDataset`, elke rij één keer per epoch en gewicht, voortgangslog.
+**Tests.** `tests/data/test_datapipeline.py` (14): filters en diepste per stelling, hervatten, alleen nieuwe stellingen, bucket per sleutel, kenmerken en indices gelijk aan `nnue_record` en `indices`, tellers sluiten, hervatten na een onderbreking, splitsleutel en 80/10/10, opzettelijk lek wordt gevonden, vormen en types in de memmap, eindspelaandeel 30 % (± 1 %), `--filter` en afkappen, csv-omzetting gelijk aan `NnueDataset`, elke rij één keer per epoch en gewicht, voortgangslog.
 
 **Gemeten op de echte data (15 december).** Stap 1: 20 bronbestanden, ~343 M unieke stellingen in `schoon` (74 % van de bronrijen was dubbel). Stap 2: ongeveer 8,7 k rijen/s met 8 workers (~11 uur), 69 % van de rijen blijft over: 238 219 395 rijen (train 190 523 930, val 23 726 278, test 23 969 187; 80,0 / 10,0 / 10,1 %). `data_controle.py`: 0,1 % per stelling gesplitst, grootste splitsleutel 0,083 %; val/test met een trainstelling een zet verder 13,1 % (steekproef 200 858), train met een val/test-stelling een zet verder 3,6 % (steekproef 799 831). Omgerekend zijn dat per richting ongeveer 6–7 M paren, dus het lek in beide richtingen ligt waarschijnlijk rond 20–27 % van val/test (afleiding, niet gemeten). Het zit bij pionzetten en slagen; `MAX_VERPLAATST` verhogen helpt daar niet. Gevolg: val- en testscores zijn wat optimistisch; meet de speelsterkte met wedstrijden. **Nog te meten:** tijd van stap 3 en 4 en de grootte op schijf.

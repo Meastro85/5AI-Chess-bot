@@ -97,7 +97,7 @@ Niet in deze spec: Frans, Siciliaans, Engels en het c3-systeem. Doel: eerst de z
 
 ## 6. Tests (eerst schrijven)
 
-Bestand `tests/test_opening_book.py` (nieuw):
+Bestand `tests/heuristieken/test_opening_book.py` (nieuw):
 - De 12 hoofdlijnen uit bijlage A als geparametriseerde test. Per lijn wordt `opening_end` per halfzet berekend (kleur = aan zet) en de plaats van de boekzet in `rank_moves` zolang de opening duurt.
 - Aanvaarding (kalibreren na eerste meting, doelen):
   - Gemiddeld einde van de 12 lijnen minstens zet 8,5 (nu 6,7).
@@ -113,7 +113,7 @@ Bestand `tests/test_opening_book.py` (nieuw):
 ## 7. Kalibratie en validatie
 
 - Stockfish: controleer elke fase-2-stelling uit bijlage A en elke nieuwe testpositie op legaliteit (python-chess) en, als er een Stockfish-binary beschikbaar is, op evaluatie (verschil tussen boekzet en de gekozen zet kleiner dan 0,5 pion). Zonder binary: vermeld dat in de documentatie als niet geverifieerd.
-- Wedstrijd: `scripts/play_match.py` met en zonder openingsheuristiek, minstens 50 partijen per variant, W/D/L met interval. De uitkomst is een signaal, geen bewijs.
+- Wedstrijd: `scripts/match/play_match.py` met en zonder openingsheuristiek, minstens 50 partijen per variant, W/D/L met interval. De uitkomst is een signaal, geen bewijs.
 - Gewichten na supervised training: zakken de fase-2-gewichten naar bijna 0, dan zijn het priors zonder winst; leg dat vast.
 
 ## 8. Bouwvolgorde

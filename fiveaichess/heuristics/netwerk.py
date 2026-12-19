@@ -51,7 +51,7 @@ class CnnNet:
 
     def _hidden(self, board: chess.Board):
         """De uitvoer van layer1 voor het bord en voor het gespiegelde bord (met -f), zoals bij het trainen."""
-        from fiveaichess.dataset import _mg_vector  # pas hier: dataset importeert config
+        from fiveaichess.trainingsdata.dataset import _mg_vector  # pas hier: dataset importeert config
         from fiveaichess.heuristics import config as cfg
         vec = _mg_vector(board)
         f = (np.array([vec[k] for k in cfg.MG_WEIGHTS] + [1.0 if board.turn == chess.WHITE else -1.0], dtype=np.float32) / self.scale)

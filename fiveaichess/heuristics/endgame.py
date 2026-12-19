@@ -33,11 +33,22 @@ def _manhattan(a: int, b: int) -> int:
     return abs(chess.square_file(a) - chess.square_file(b)) + abs(chess.square_rank(a) - chess.square_rank(b))
 
 
+def _crushing(board: Board, color: bool) -> bool:
+    """Spec 21: `color` heeft een dame of 2 torens, de verdediger alleen koning en pionnen, en geen van die pionnen
+    is een vrijpion op de 5e rij of verder (dan beslist de zoeker)."""
+    mine, theirs = board.occupied_co[color], board.occupied_co[not color]
+    if not cfg.EG_MOPUP_WITH_PAWNS or theirs & ~(board.pawns | board.kings):
+        return False
+    if not (board.queens & mine or chess.popcount(board.rooks & mine) >= 2):
+        return False
+    return all(_rel_rank(sq, not color) < 4 for sq in _passed_pawns(board, not color))
+
+
 def _mopup(board: Board, color: bool) -> float:
     """Bonus voor `color` als alleen de tegenstander nog een koning heeft en `color` kan matten."""
     loser = board.king(not color)
     winner = board.king(color)
-    if chess.popcount(board.occupied_co[not color]) != 1 or loser is None or winner is None:
+    if loser is None or winner is None or (chess.popcount(board.occupied_co[not color]) != 1 and not _crushing(board, color)):
         return 0.0
     mine = board.occupied_co[color]
     bishops = board.bishops & mine

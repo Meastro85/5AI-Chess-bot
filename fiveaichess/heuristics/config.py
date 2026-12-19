@@ -62,7 +62,7 @@ BLACK_VS_E4 = ("italian", "caro", "french", "sicilian")  # als zwart tegen 1.e4:
 BLACK_VS_D4 = ("qgd", "kid")  # als zwart tegen 1.d4: ...d5 (spec 15) of ...Pf6 (spec 16)
 EQUAL_TOLERANCE = 0.25  # zetten binnen deze marge van de beste score zijn gelijk (willekeur)
 SAFETY_MARGIN = float(os.getenv("FIVEAICHESS_SAFETY_MARGIN", "0.5"))  # veiligheid: max. verlies (pionnen) t.o.v. de beste zet na 2 plies; spec 10: te kalibreren
-ZOEK_SNEL = os.getenv("FIVEAICHESS_ZOEK_SNEL", "0") == "1"  # spec zoeklus snelheid stap 2: niet schudden in de boom, zetten pas sorteren als nodig
+ZOEK_SNEL = os.getenv("FIVEAICHESS_ZOEK_SNEL", "1") == "1"  # spec zoeklus snelheid stap 2: niet schudden in de boom, zetten pas sorteren als nodig (standaard aan; 0 = oude zoeklus)
 QS_PAT_CONTROLE = os.getenv("FIVEAICHESS_QS_PAT", "1") == "1"  # spec 12 stap 5b: pat controleren in de quiescence (0 = overslaan, sneller)
 
 # --- algemene features (per kleur, na de zet)
@@ -288,7 +288,7 @@ MG_CNN_FILE = None
 MG_CNN_EVAL = os.getenv("FIVEAICHESS_MG_CNN_EVAL") == "1"
 MG_FULL = os.getenv("FIVEAICHESS_MG_VOLLEDIG") == "1"  # middenspel met alle 23 kenmerken: de bot van vóór spec 10 (basislijn)  # cnn ook als evaluatie in elk blad (traag: ~2 ms per stelling)
 COMPLEXITY_MIN, COMPLEXITY_MAX = 0.5, 2.0  # grenzen van de tijdsfactor uit de diepteschatting (te kalibreren met play_match)
-ACTIEF_POINTER = Path(__file__).resolve().parents[2] / "data" / "gewichten" / "actief.json"
+ACTIEF_POINTER = Path(__file__).resolve().parents[1] / "gewichten" / "actief.json"
 
 
 def load_mg_weights(path) -> None:
@@ -485,7 +485,7 @@ TIME_MIN_MOVES_TO_GO = 20  # ondergrens op de resterende zetten
 TIME_MAX_SHARE = 0.10  # plafond per zet: deel van de resterende klok (alleen met geschatte zetten, niet met movestogo)
 TIME_FACTOR_EG = 1.0  # idem, eindspel; ertussen lineair (0,8 x MG, zoals voorheen)
 # dynamisch tijdsbeheer (spec_tijdsbeheer_dynamisch): beginwaarden, nog te kalibreren met play_match --klok
-TIME_DYNAMIC = os.getenv("FIVEAICHESS_TIME_DYNAMIC", "0") == "1"  # 0 = tijdsbeheer van vóór deze spec
+TIME_DYNAMIC = os.getenv("FIVEAICHESS_TIME_DYNAMIC", "1") == "1"  # standaard aan; 0 = tijdsbeheer van vóór deze spec
 TIME_SOFT_FACTORS = (0.6, 0.8, 1.3)  # zachte limiet: beste zet >= 4 diepten gelijk, = 3 diepten, veranderd in de laatste 2
 TIME_DROP_FACTORS = (0.30, 1.3, 1.5)  # scoreval (pionnen) boven de drempel: factor; boven 2x de drempel: maximale factor
 TIME_HARD_FACTOR = 3.0  # harde limiet = dit maal de zachte, nooit meer dan 0,9 * resterende tijd - marge
@@ -503,6 +503,7 @@ EG_ROOK_SEVENTH = 30
 EG_DOUBLED, EG_ISOLATED, EG_BACKWARD = -15, -20, -15
 EG_MOPUP_EDGE = 10  # per stap dat de verliezende koning verder van het midden staat
 EG_MOPUP_KINGS = 10  # per stap dat de koningen dichter bij elkaar staan (spec: 4; met 4 won de bot K+T niet betrouwbaar op diepte 3)
+EG_MOPUP_WITH_PAWNS = os.getenv("FIVEAICHESS_MOPUP_PIONNEN", "1") == "1"  # spec 21: mop-up ook als de verdediger nog pionnen heeft (winnaar: dame of 2 torens)
 EG_OPPOSITE_BISHOPS = 0.3  # schaal bij lopers van ongelijke kleur (0,5 bij twee of meer pionnen verschil)
 EG_OPPOSITE_BISHOPS_2PAWNS = 0.5
 EG_QUEEN_VS_PAWN = 0.2  # dame tegen pion op de 7e rij (a, c, f, h) met de verdedigende koning ernaast

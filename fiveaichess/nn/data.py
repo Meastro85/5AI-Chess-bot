@@ -60,7 +60,7 @@ def encode_board(board: chess.Board) -> torch.Tensor:
 
 
 def load_depth_labels(path) -> dict[str, float]:
-    """fen -> stabiliteitsdiepte uit scripts/label_diepte.py; een ontbrekend bestand betekent: geen diepte-labels."""
+    """fen -> stabiliteitsdiepte uit scripts/data/label_diepte.py; een ontbrekend bestand betekent: geen diepte-labels."""
     if not Path(path).is_file():
         return {}
     with open(path, newline="", encoding="utf-8") as f:
@@ -72,7 +72,7 @@ class MiddlegameBoardDataset(Dataset):
 
     `data` = (borden, kenmerken, gespiegelde borden) en `targets` = (cp_wit, diepte). De diepte is standaard de kolom
     `diepte` uit het csv-bestand zelf (begrensd op 50): dat is de diepte waarop Stockfish de stelling beoordeelde.
-    Met `depth_path` (scripts/label_diepte.py) komt de stabiliteitsdiepte in de plaats; een stelling zonder label
+    Met `depth_path` (scripts/data/label_diepte.py) komt de stabiliteitsdiepte in de plaats; een stelling zonder label
     heeft dan diepte NaN en telt alleen mee voor de cp. Het gespiegelde bord (kleuren gewisseld) geeft de symmetrie.
     """
 
@@ -158,7 +158,7 @@ class NnueDataset(Dataset):
 
 
 class NnueMemmapDataset(Dataset):
-    """Zoals NnueDataset, maar uit de map van `scripts/data_exporteer.py` (spec_datapipeline_300m): `.npy`-bestanden die
+    """Zoals NnueDataset, maar uit de map van `scripts/data/data_exporteer.py` (spec_datapipeline_300m): `.npy`-bestanden die
     het besturingssysteem per blok inleest, dus zonder laadtijd en zonder RAM voor de hele set. `weights` (alleen train)
     zijn de gewichten van de eindspelrijen; `Batches` herhaalt zo'n rij gemiddeld `gewicht` keer per epoch."""
 

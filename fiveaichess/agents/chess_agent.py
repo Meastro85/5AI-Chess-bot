@@ -505,6 +505,9 @@ class ChessAgent(Agent):
                 self.tt_hits += 1
                 return entry.value
 
+        if key[1]:  # spec 21: een herhaalde stelling in de zoekboom is remise (de winnaar mijdt hem, de verliezer zoekt hem)
+            return 0.0  # shortcut: geen contempt; voeg die toe als de bot gelijke stellingen te gretig herhaalt
+
         alpha_orig, beta_orig = alpha, beta
         best_move = None
 

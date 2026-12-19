@@ -198,10 +198,8 @@ cython_debug/
 # PyPI configuration file
 .pypirc
 
-# trainingsdata (ticket 12): groot en opnieuw te maken
-data/dataset/
-data/dataset_raw_2m
-data/dataset_raw*/
+# trainingsdata (ticket 12): groot en opnieuw te maken; data/ bevat alleen nog trainingsdata
+data/
 
-# ticket 13: tussentijdse modellen (de vastgezette gewichten staan in data/gewichten)
+# ticket 13: tussentijdse modellen (de vastgezette gewichten staan in fiveaichess/gewichten)
 checkpoints/

@@ -4,9 +4,9 @@ from pathlib import Path
 import chess
 
 from fiveaichess.agents.agent import Agent
-from fiveaichess.diepte_log import DepthLog, source_of
+from fiveaichess.engines.diepte_log import DepthLog, source_of
 from fiveaichess.heuristics import config as heuristics_config
-from fiveaichess.match import game_phase
+from fiveaichess.match.wedstrijd import game_phase
 
 
 class UCIEngine():
@@ -17,12 +17,12 @@ class UCIEngine():
         self.agent = agent
         self.option_definitions = getattr(agent, 'option_definitions', self.option_definitions)
         # De tegenstander kan de GUI niet doorgeven via het protocol, tenzij ze 'UCI_Opponent' stuurt; 'Tegenstander' is vrije
-        # tekst die je zelf in de engine-opties invult. Beide komen in het logboek (zie fiveaichess/diepte_log.py).
+        # tekst die je zelf in de engine-opties invult. Beide komen in het logboek (zie fiveaichess/engines/diepte_log.py).
         self.option_definitions = {**self.option_definitions,
                                    'Tegenstander': {'type': 'string', 'default': '<empty>'},
                                    'UCI_Opponent': {'type': 'string', 'default': '<empty>'}}
         self._opponents = {'Tegenstander': '', 'UCI_Opponent': ''}
-        self.depth_log = DepthLog()  # zoekdiepte per zet, voor later (zie fiveaichess/diepte_log.py)
+        self.depth_log = DepthLog()  # zoekdiepte per zet, voor later (zie fiveaichess/engines/diepte_log.py)
         self.options = {
             name: definition['default']
             for name, definition in self.option_definitions.items()

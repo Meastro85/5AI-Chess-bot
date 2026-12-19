@@ -92,7 +92,7 @@ Elke fase-2-som per profiel <= 3,0, elk <= 1,5.
 
 ## 6. Tests (eerst schrijven)
 
-`tests/test_opening_book.py` uitbreiden met de 10 lijnen uit bijlage B (eigenaar + SAN). Aanvaarding, na meting kalibreren:
+`tests/heuristieken/test_opening_book.py` uitbreiden met de 10 lijnen uit bijlage B (eigenaar + SAN). Aanvaarding, na meting kalibreren:
 - Gemiddeld einde van alle 22 lijnen (spec 19 + deze) minstens zet 8,0 (spec 19 liep op 7,9 over 12 lijnen; de nieuwe 10 liggen nu op ongeveer 5,4).
 - Geen lijn eindigt vóór zet 5, behalve Alapin (gerechtvaardigde tactiek, D).
 - Najdorf, Caro-Kann klassiek en KID klassiek (wit) duren minstens tot zet 8.
@@ -102,7 +102,7 @@ Elke fase-2-som per profiel <= 3,0, elk <= 1,5.
 
 ## 7. Bouwvolgorde
 
-0. Bijlage B als meetlat in `tests/test_opening_book.py`; noteer baseline.
+0. Bijlage B als meetlat in `tests/heuristieken/test_opening_book.py`; noteer baseline.
 1. Detectie-fixes (punt 2), met tests; meting.
 2. `classic` basis (punt 3 zonder fase 2), meting.
 3. Fase 2 van `classic`, daarna Frans, Siciliaans, Engels, c3; na elk een meting.
